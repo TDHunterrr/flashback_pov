@@ -13,9 +13,21 @@ public final class RecordingRanges {
     private RecordingRanges(double[] boundaries) { this.boundaries = boundaries; }
 
     private static Path path(Path root) { return root.resolve(Track.DIRECTORY).resolve("ranges.bin"); }
+    private static Path pauses(Path root) { return root.resolve(Track.DIRECTORY).resolve("world_pauses.bin"); }
+
+    public static void markWorldPause(Path root, int tick) throws IOException {
+        append(pauses(root), tick);
+    }
+
+    public static RecordingRanges worldPauses(Path root) throws IOException {
+        return read(pauses(root), NONE);
+    }
 
     public static void mark(Path root, double time) throws IOException {
-        Path file = path(root);
+        append(path(root), time);
+    }
+
+    private static void append(Path file, double time) throws IOException {
         Files.createDirectories(file.getParent());
         boolean first = Files.notExists(file);
         try (var out = new DataOutputStream(Files.newOutputStream(file, StandardOpenOption.CREATE, StandardOpenOption.APPEND))) {
@@ -25,8 +37,11 @@ public final class RecordingRanges {
     }
 
     public static RecordingRanges load(Path root) throws IOException {
-        Path file = path(root);
-        if (Files.notExists(file)) return ALL; // v0.1 and v0.2
+        return read(path(root), ALL); // v0.1 and v0.2
+    }
+
+    private static RecordingRanges read(Path file, RecordingRanges missing) throws IOException {
+        if (Files.notExists(file)) return missing;
         long length = Files.size(file) - 4;
         if (length < 0 || length > 8L * 1_000_000 || length % 8 != 0) throw new IOException("Invalid POV range length");
         try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {

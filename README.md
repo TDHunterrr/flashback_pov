@@ -109,9 +109,10 @@ selected UI quality, including the menu blur. The cursor and menus remain intera
 The paused background keeps the original lighting and shaders even if you change them for export.
 Opening a menu on a running multiplayer server does not freeze the world.
 
-Place First Person keys around the menu sequence to show the recorded UI. Other camera tracks
-use the same timeline, so the pause also adds time to free-camera shots. Older recordings
-cannot recover menus that were skipped.
+Place First Person keys around the menu sequence to show the recorded UI. Recordings made with
+0.6.6 or later also store the intervals when world ticks stopped. In free-camera shots and
+exports, world animations pause during those intervals while the camera and timeline keep
+moving. Mods that animate using real time may still move. Older replays lack these intervals.
 
 The game frame rate limits how often samples are available. Set the final video frame rate in Flashback.
 

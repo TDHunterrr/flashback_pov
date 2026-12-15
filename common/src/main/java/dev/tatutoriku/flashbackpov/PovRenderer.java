@@ -36,6 +36,7 @@ public final class PovRenderer {
     }
 
     public static void beginWorld() {
+        WorldClock.update();
         var mc = Minecraft.getInstance();
         var previous = target;
         target = null;
@@ -269,6 +270,7 @@ public final class PovRenderer {
     }
 
     static void disconnect() {
+        WorldClock.reset();
         // Flashback can keep one recorder across server transfers. Preserve its writer and cursor IDs.
         if (capture != null && capture.recorder == Flashback.RECORDER) {
             capture.stopSegment();

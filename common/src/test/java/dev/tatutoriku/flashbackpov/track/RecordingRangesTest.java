@@ -27,6 +27,25 @@ class RecordingRangesTest {
         }
     }
 
+    @Test void worldPausesAreIndependentOfTheCameraAndSeekable() throws IOException {
+        assertEquals(-1, RecordingRanges.worldPauses(dir).endAt(0));
+        RecordingRanges.mark(dir, 20);
+        for (int t : new int[]{0, 8, 12, 17, 30}) RecordingRanges.markWorldPause(dir, t);
+        var zip = dir.resolve("paused.zip");
+        try (var out = new ZipOutputStream(Files.newOutputStream(zip))) { Track.include(dir, out); }
+        try (var fs = FileSystems.newFileSystem(zip)) {
+            var root = fs.getPath("/");
+            var pauses = RecordingRanges.worldPauses(root);
+            assertEquals(Double.POSITIVE_INFINITY, pauses.endAt(31));
+            assertEquals(-1, pauses.endAt(17));
+            assertEquals(17, pauses.endAt(12));
+            assertEquals(-1, pauses.endAt(8));
+            assertEquals(8, pauses.endAt(7.99));
+            assertEquals(8, pauses.endAt(0));
+            assertEquals(-1, RecordingRanges.load(root).endAt(7));
+        }
+    }
+
     @Test void initialSnapshotDoesNotFillLaterGaps() throws IOException {
         for (double t:new double[]{1.52,7,12}) RecordingRanges.mark(dir,t);
         var ranges=RecordingRanges.load(dir);
