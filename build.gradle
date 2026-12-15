@@ -1,115 +1,47 @@
-plugins {
-    id 'fabric-loom' version "${loom_version}"
-    id 'maven-publish'
-}
+plugins { id 'base' }
 
-version = project.mod_version
-group = project.maven_group
+// Run each loader in its own Gradle process to isolate Loom and NeoGradle.
 
-base {
-    archivesName = project.archives_base_name
-}
+version = mod_version
+subprojects { loader ->
+    def wrapper = loader.name == 'fabric' ? loader.projectDir : rootDir
+    def windows = System.getProperty('os.name').startsWith('Windows')
+    def launcher = new File(wrapper, windows ? 'gradlew.bat' : 'gradlew')
+    def forwarded = ["-Dorg.gradle.jvmargs=${project.property('org.gradle.jvmargs')}".toString()]
+    if (gradle.startParameter.offline) forwarded << '--offline'
+    if (gradle.startParameter.rerunTasks) forwarded << '--rerun-tasks'
+    gradle.startParameter.projectProperties.each { key, value ->
+        if (key == 'flashbackMappedJar') value = rootProject.file(value).absolutePath
+        forwarded << "-P${key}=${value}".toString()
+    }
 
-repositories {
-    maven {
-        name = 'Modrinth'
-        url = 'https://api.modrinth.com/maven'
-        content {
-            includeGroup 'maven.modrinth'
+    def commands = ['build', 'clean', 'test', 'runClient']
+    commands.each { action ->
+        tasks.register(action == 'build' ? 'buildLoader' : action, Exec) {
+            group = action == 'test' ? 'verification' : 'build'
+            workingDir loader.projectDir
+            executable launcher
+            args action
+            args forwarded
+            if (action != 'clean') mustRunAfter 'clean'
         }
     }
-
-    maven {
-        name = 'TerraformersMC'
-        url = 'https://maven.terraformersmc.com/releases/'
-        content { includeGroup 'com.terraformersmc' }
-    }
-    mavenCentral()
-}
-
-configurations {
-    flashbackDevBundle
-}
-
-dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    modCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
-    if (project.hasProperty('withModMenu')) {
-        modRuntimeOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
-    }
-
-    // Flashback is required at runtime but remains a separate user-installed mod.
-    modImplementation "maven.modrinth:4das1Fjq:${project.flashback_version_id}"
-    flashbackDevBundle "maven.modrinth:4das1Fjq:${project.flashback_version_id}"
-
-    testImplementation platform('org.junit:junit-bom:5.11.4')
-    testImplementation 'org.junit.jupiter:junit-jupiter'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-// Flashback bundles mixinconstraints, mixinsquared and lattice as nested jars (JiJ).
-// Loom does not expose nested jars of a dependency in the dev runtime, so extract them
-// while the build script is evaluated. Loom resolves mod dependencies during
-// configuration, so a task-based extraction would leave them out whenever the output
-// folder is empty (first run, after `clean`) and runClient would crash with
-// "ClassNotFoundException: ConstraintsMixinPlugin".
-def flashbackNestedDir = file("${rootDir}/.gradle/flashback-dev-runtime")
-def nestedJarPatterns = ['META-INF/jars/lattice-*.jar',
-                         'META-INF/jars/mixinconstraints-*.jar',
-                         'META-INF/jars/mixinsquared-fabric-*.jar']
-def flashbackBundle = configurations.flashbackDevBundle.singleFile
-def nestedStamp = new File(flashbackNestedDir, '.source')
-if (!nestedStamp.isFile() || nestedStamp.text != flashbackBundle.absolutePath
-        || (flashbackNestedDir.listFiles()?.count { it.name.endsWith('.jar') } ?: 0) < nestedJarPatterns.size()) {
-    delete flashbackNestedDir
-    copy {
-        from zipTree(flashbackBundle)
-        include nestedJarPatterns
-        eachFile { path = name }
-        includeEmptyDirs = false
-        into flashbackNestedDir
-    }
-    nestedStamp.text = flashbackBundle.absolutePath
-}
-dependencies.add('modRuntimeOnly', fileTree(flashbackNestedDir) { include '*.jar' })
-
-processResources {
-    from('images/icon.png') { into 'assets/flashback_pov' }
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') {
-        expand 'version': project.version
+    def artifact = "flashback-pov-${loader.name}-${rootProject.version}.jar"
+    tasks.register('build', Copy) {
+        group = 'build'
+        dependsOn 'buildLoader'
+        from layout.buildDirectory.file("libs/${artifact}")
+        into rootProject.layout.buildDirectory.dir('libs')
     }
 }
 
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-    options.release = 21
-}
-
-tasks.withType(Test).configureEach {
-    useJUnitPlatform()
-}
-
-java {
-    withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-jar {
-    from('LICENSE') {
-        rename { "${it}_${project.archives_base_name}" }
+tasks.named('clean') { dependsOn subprojects.collect { it.tasks.named('clean') } }
+tasks.named('assemble') { dependsOn subprojects.collect { it.tasks.named('build') } }
+tasks.register('test') { dependsOn subprojects.collect { it.tasks.named('test') } }
+tasks.named('check') { dependsOn 'test' }
+// A full loader build already runs its tests.
+subprojects { loader ->
+    tasks.named('test') {
+        onlyIf { !gradle.taskGraph.hasTask(loader.path + ':buildLoader') }
     }
 }
-
-publishing {
-    publications {
-        create('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
-}
-

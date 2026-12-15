@@ -8,7 +8,7 @@ import dev.tatutoriku.flashbackpov.PovKeyframe;
 import dev.tatutoriku.flashbackpov.PovTimeline;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import dev.tatutoriku.flashbackpov.PovPlatform;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
@@ -48,7 +48,7 @@ abstract class ReplaySoundMixin {
         // source's position at emission. Keep the seed, category and vanilla attenuation.
         if (packet instanceof ClientboundSoundEntityPacket sound && listener!=null && state.audioSourceEntity==null) {
             var entity=connection.player.serverLevel().getEntity(sound.getId());
-            if (entity!=null && !PlayerLookup.tracking(entity).contains(connection.player)) {
+            if (entity!=null && !PovPlatform.isTracking(entity,connection.player)) {
                 packet=new ClientboundSoundPacket(sound.getSound(),sound.getSource(),entity.getX(),entity.getY(),
                         entity.getZ(),sound.getVolume(),sound.getPitch(),sound.getSeed());
             }

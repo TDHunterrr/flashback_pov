@@ -5,7 +5,6 @@ import com.moulberry.flashback.combo_options.RecordingControlsLocation;
 import com.moulberry.flashback.record.Recorder;
 import com.moulberry.flashback.screen.BottomTextWidget;
 import com.moulberry.flashback.screen.select_replay.SelectReplayScreen;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,9 +37,8 @@ public final class PovControls {
         return true;
     }
 
-    static void addButtons(Minecraft client, Screen screen, int width, int height) {
+    static void addButtons(Minecraft client, Screen screen, int width, int height, List<AbstractWidget> widgets) {
         if (screen instanceof SelectReplayScreen) {
-            var widgets = Screens.getButtons(screen);
             if (find(widgets, "flashback_pov.settings") != null) return;
             addReplaySettings(client, screen, widgets);
             return;
@@ -48,7 +46,6 @@ public final class PovControls {
 
         Recorder recorder = Flashback.RECORDER;
         if (!(screen instanceof PauseScreen pause) || !pause.showsPauseMenu() || Flashback.isInReplay()) return;
-        var widgets = Screens.getButtons(screen);
         if (PovExtension.instance!=null && PovExtension.instance.controls(client,widgets,width,height)) return;
         if (recorder==null || FlashbackPov.settings.start == PovSettings.Start.OFF) return;
         var layout = Flashback.getConfig().recordingControls.controlsLocation;

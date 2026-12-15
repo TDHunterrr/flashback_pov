@@ -12,7 +12,7 @@
   "license": "MIT",
   "entrypoints": {
     "client": [
-      "dev.tatutoriku.flashbackpov.FlashbackPov"
+      "dev.tatutoriku.flashbackpov.PovPlatform"
     ],
     "modmenu": [
       "dev.tatutoriku.flashbackpov.ModMenuIntegration"
