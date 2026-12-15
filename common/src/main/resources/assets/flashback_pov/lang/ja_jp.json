@@ -13,6 +13,8 @@
   "flashback_pov.mode.tip": "手動と同時開始では、通常録画中のポーズ画面から一人称録画だけを開始・終了できます。同時開始は次の通常録画から適用されます。",
   "flashback_pov.fps": "UI の記録: %s fps",
   "flashback_pov.fps.tip": "HUD やメニューを記録する目標フレームレートです。高いほど負荷と容量が増えます。",
+  "flashback_pov.paused_menus": "停止中の画面記録: %s",
+  "flashback_pov.paused_menus.tip": "ワールド停止中もメニューを記録し、その時間をリプレイに含めます。Flashbackの録画を一時停止した場合は記録しません。",
   "flashback_pov.screens": "メニュー画面: %s",
   "flashback_pov.screens.tip": "HUD に加え、インベントリやツールチップなどを記録します。オフにしても HUD のチャットは記録されます。",
   "flashback_pov.camera": "視点と揺れ: %s",

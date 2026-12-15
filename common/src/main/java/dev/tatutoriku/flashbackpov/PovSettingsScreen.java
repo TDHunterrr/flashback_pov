@@ -19,7 +19,7 @@ final class PovSettingsScreen extends Screen {
     private PovSettings draft = FlashbackPov.settings.copy();
     private int left, top;
     private boolean saveFailed;
-    private Button cursor, interpolate;
+    private Button cursor, pausedMenus, interpolate;
 
     PovSettingsScreen(Screen parent) {
         super(text("title"));
@@ -37,8 +37,8 @@ final class PovSettingsScreen extends Screen {
             var modes = PovSettings.Start.values();
             draft.start = modes[(draft.start.ordinal() + 1) % modes.length];
             b.setMessage(startLabel());
-        }).bounds(left, top + 37, 150, 20).tooltip(Tooltip.create(text("mode.tip"))).build());
-        toggle("keep_pause", 1, 37, () -> draft.keepPause, value -> draft.keepPause = value);
+        }).bounds(left, top + 37, 304, 20).tooltip(Tooltip.create(text("mode.tip"))).build());
+        toggle("keep_pause", 1, 132, () -> draft.keepPause, value -> draft.keepPause = value);
 
         var fps = new AbstractSliderButton(left, top + 61, 150, 20, text("fps", draft.uiFps),
                 (draft.uiFps - PovSettings.MIN_FPS) / (double)(PovSettings.MAX_FPS - PovSettings.MIN_FPS)) {
@@ -49,10 +49,10 @@ final class PovSettingsScreen extends Screen {
         };
         fps.setTooltip(Tooltip.create(text("fps.tip")));
         addRenderableWidget(fps);
-        toggle("screens", 1, 61, () -> draft.screens, value -> draft.screens = value);
-        toggle("camera", 0, 85, () -> draft.camera, value -> draft.camera = value);
-        cursor = toggle("cursor", 1, 85, () -> draft.cursor, value -> draft.cursor = value);
-        var motion = new AbstractSliderButton(left, top+109, 150, 20, text("motion_fps",draft.motionFps),
+        toggle("screens", 0, 109, () -> draft.screens, value -> draft.screens = value);
+        toggle("camera", 1, 85, () -> draft.camera, value -> draft.camera = value);
+        cursor = toggle("cursor", 1, 109, () -> draft.cursor, value -> draft.cursor = value);
+        var motion = new AbstractSliderButton(left, top+85, 150, 20, text("motion_fps",draft.motionFps),
                 (draft.motionFps-PovSettings.MIN_FPS)/(240.0-PovSettings.MIN_FPS)) {
             @Override protected void applyValue() {
                 draft.motionFps=PovSettings.MIN_FPS+(int)Math.round(value*(240-PovSettings.MIN_FPS));
@@ -65,9 +65,10 @@ final class PovSettingsScreen extends Screen {
             var choices=PovSettings.Quality.values();
             draft.quality=choices[(draft.quality.ordinal()+1)%choices.length];
             b.setMessage(text("quality",draft.quality.height));
-        }).bounds(left+154,top+109,150,20).tooltip(Tooltip.create(text("quality.tip"))).build());
-        toggle("playback", 0, 156, () -> draft.playback, value -> draft.playback = value);
-        interpolate = toggle("interpolate", 1, 156, () -> draft.interpolateLook, value -> draft.interpolateLook = value);
+        }).bounds(left+154,top+61,150,20).tooltip(Tooltip.create(text("quality.tip"))).build());
+        pausedMenus = toggle("paused_menus", 0, 132, () -> draft.pausedMenus, value -> draft.pausedMenus = value);
+        toggle("playback", 0, 171, () -> draft.playback, value -> draft.playback = value);
+        interpolate = toggle("interpolate", 1, 171, () -> draft.interpolateLook, value -> draft.interpolateLook = value);
         updateAvailability();
         addRenderableWidget(Button.builder(text("reset"), b -> {
             draft = new PovSettings();
@@ -97,7 +98,7 @@ final class PovSettingsScreen extends Screen {
     }
 
     private void updateAvailability() {
-        cursor.active = draft.screens;
+        cursor.active = pausedMenus.active = draft.screens;
         interpolate.active = draft.playback && draft.camera;
     }
 
@@ -126,8 +127,8 @@ final class PovSettingsScreen extends Screen {
         super.render(g, mouseX, mouseY, partial);
         g.drawCenteredString(font, title, width / 2, top + 3, 0xFFFFFFFF);
         section(g, "recording", top + 23);
-        section(g, "replay", top + 142);
-        g.drawCenteredString(font, text(saveFailed ? "save_error" : "privacy"), width / 2, top + 188,
+        section(g, "replay", top + 158);
+        g.drawCenteredString(font, text(saveFailed ? "save_error" : "privacy"), width / 2, top + 197,
                 saveFailed ? 0xFFFF8888 : 0xFFFFD692);
     }
 }

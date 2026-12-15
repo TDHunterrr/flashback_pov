@@ -13,6 +13,8 @@
   "flashback_pov.mode.tip": "Manual and automatic modes add a POV button to Flashback's pause menu controls. Automatic mode applies to the next recording.",
   "flashback_pov.fps": "UI: %s fps",
   "flashback_pov.fps.tip": "Target frame rate for the HUD and menus. Higher rates increase GPU load and file size.",
+  "flashback_pov.paused_menus": "Paused menus: %s",
+  "flashback_pov.paused_menus.tip": "Keep recording menus while the world is paused. This adds time to the replay. Pausing Flashback recording still stops capture.",
   "flashback_pov.screens": "Menus: %s",
   "flashback_pov.screens.tip": "Capture inventory, tooltips and other screens in addition to the HUD.",
   "flashback_pov.camera": "Camera & Bob: %s",

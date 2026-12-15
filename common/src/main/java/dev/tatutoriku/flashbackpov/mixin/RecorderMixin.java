@@ -1,5 +1,6 @@
 package dev.tatutoriku.flashbackpov.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.moulberry.flashback.record.Recorder;
 import dev.tatutoriku.flashbackpov.PovRenderer;
 import dev.tatutoriku.flashbackpov.PovRecording;
@@ -17,6 +18,13 @@ abstract class RecorderMixin implements PovRecording {
 
     @Override public boolean pov$enabled() { return pov$enabled; }
     @Override public void pov$setEnabled(boolean enabled) { pov$enabled = enabled; }
+
+    // Only advance Flashback's timeline. Vanilla still pauses the integrated server.
+    @ModifyExpressionValue(method = "endTick", at = @At(
+            value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isPaused()Z", remap = true))
+    private boolean pov$includeMenus(boolean paused) {
+        return paused && !PovRecording.includePause((Recorder)(Object)this);
+    }
 
     @Inject(method = "endTick", at = @At("HEAD"))
     private void pov$flush(boolean close, CallbackInfo ci) {

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.moulberry.flashback.record.Recorder;
 import dev.tatutoriku.flashbackpov.mixin.RecorderAccess;
 import dev.tatutoriku.flashbackpov.mixin.SaverAccess;
+import dev.tatutoriku.flashbackpov.mixin.TimerAccess;
 import dev.tatutoriku.flashbackpov.track.Track;
 import dev.tatutoriku.flashbackpov.track.ScreenSizes;
 import dev.tatutoriku.flashbackpov.track.Motion;
@@ -79,7 +80,11 @@ final class Capture {
 
     private double now(Minecraft mc) {
         int tick = ((RecorderAccess)recorder).pov$tick();
-        return tick + Math.clamp(mc.getTimer().getGameTimeDeltaPartialTick(false), 0, 0.999999);
+        var timer = mc.getTimer();
+        float partial = timer instanceof TimerAccess clock
+                ? clock.pov$uiPartialTick() : timer.getGameTimeDeltaPartialTick(true);
+        // Vanilla can restore an older residual on the frame that closes a paused menu.
+        return Math.max(time, tick + Math.clamp(partial, 0, 0.999999));
     }
 
     private void mark(double boundary, boolean start) {

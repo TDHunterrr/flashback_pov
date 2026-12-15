@@ -26,7 +26,9 @@ public final class PovRenderer {
     private static AbstractClientPlayer target;
     private static boolean renderingWorld, replayLayer;
 
-    public static AbstractClientPlayer cameraTarget() { return renderingWorld ? target : null; }
+    public static AbstractClientPlayer cameraTarget() {
+        return renderingWorld && target != null && RenderSystem.isOnRenderThread() ? target : null;
+    }
 
     public static AbstractClientPlayer handTarget() {
         return target != null && !target.isRemoved() && target.level() == Minecraft.getInstance().level ? target : null;
@@ -124,7 +126,8 @@ public final class PovRenderer {
             return playback.draw(mc, graphics);
         }
         if (!PovRecording.active(recorder) || !recorder.readyToWrite() || recorder.isPaused()
-                || mc.player == null || mc.isPaused() || mc.getOverlay() != null || mc.screen instanceof ReceivingLevelScreen)
+                || mc.player == null || (mc.isPaused() && !PovRecording.includePause(recorder))
+                || mc.getOverlay() != null || mc.screen instanceof ReceivingLevelScreen)
             return false;
 
         var main = mc.getMainRenderTarget();

@@ -4,7 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "RecorderAccess", "SaverAccess", "ServerAccess", "ReplaySoundMixin", "ReplayExporterMixin", "StartExportWindowMixin", "ButtonMixin", "RenderTargetMixin",
-    "KeyframeAdapterMixin", "MinecraftMixin", "OptionsMixin", "FlashbackMixin", "IrisHandMixin",
+    "KeyframeAdapterMixin", "MinecraftMixin", "PlayerMixin", "TimerAccess", "OptionsMixin", "FlashbackMixin", "IrisHandMixin",
     "GameRendererMixin", "GuiMixin", "ScreenMixin", "BlendMixin", "CameraMixin", "RecorderMixin"
   ],
   "injectors": { "defaultRequire": 1 }

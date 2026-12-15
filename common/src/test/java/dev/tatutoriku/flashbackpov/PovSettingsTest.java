@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class PovSettingsTest {
     @TempDir Path dir;
 
+    @Test void pausedMenusAreIndependentOfKeepingThePauseScreenOpen() throws IOException {
+        var file = dir.resolve("pause.properties");
+        Files.writeString(file, "screens=true\nkeepPause=false\n");
+        var settings = PovSettings.load(file);
+        assertTrue(settings.pausedMenus);
+        var draft = settings.copy();
+        draft.pausedMenus = false;
+        draft.keepPause = true;
+        assertTrue(settings.pausedMenus);
+        draft.save(file);
+        var saved = PovSettings.load(file).copy();
+        assertFalse(saved.pausedMenus);
+        assertTrue(saved.keepPause);
+        assertTrue(saved.screens);
+    }
+
     @Test void qualityAndMotionAreIndependent() throws IOException {
         var path=dir.resolve("quality.properties");
         var defaults=PovSettings.load(path);

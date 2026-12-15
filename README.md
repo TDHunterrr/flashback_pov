@@ -99,10 +99,15 @@ Choose automatic recording to capture your perspective whenever Flashback starts
 | --- | --- | --- |
 | UI quality | 1080p | Maximum height of the saved HUD and menus. Choose 540p, 720p, 1080p, or 1440p. |
 | UI capture | 60 fps | HUD and menu updates, from 20 to 120 fps. |
+| Paused menus | On | With Menus enabled, time spent in a paused game stays on the replay timeline. Pause the Flashback recording to exclude it. |
 | POV capture | 60 fps | Camera movement, bobbing, and the pointer, from 20 to 240 fps. |
 
 For example, recording a 2560 × 1440 game at 1080p UI quality still gives you a 2560 × 1440 video
 with **Match recorded screen** enabled. Lowering UI quality reduces the amount of data captured.
+Place First Person keys around the menu sequence to show the recorded UI. Other camera tracks
+use the same timeline, so the pause also adds time to free-camera shots. Older recordings
+cannot recover menus that were skipped.
+
 The game frame rate limits how often samples are available. Set the final video frame rate in Flashback.
 
 <h1>Compatibility</h1>
