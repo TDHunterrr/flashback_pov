@@ -4,6 +4,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UiRectTest {
+    @Test void onlyFullFramesHideTheWorldOutsideTheRecording() {
+        var pixels = new byte[4 * 9];
+        assertFalse(UiRect.opaque(pixels));
+        for (int i = 3; i < pixels.length; i += 4) pixels[i] = (byte)255;
+        assertTrue(UiRect.opaque(pixels));
+        pixels[19] = (byte)254;
+        assertFalse(UiRect.opaque(pixels));
+    }
+
     @Test void extendOnlyMatchingShadedCorners() {
         var pixels = new byte[3 * 3 * 4];
         assertFalse(UiRect.hasBackdrop(pixels, 3));

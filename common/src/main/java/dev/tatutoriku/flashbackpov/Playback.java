@@ -32,6 +32,8 @@ final class Playback {
     private int cursorTexture = -1, cursorId = -1;
     private CursorShape shape;
     private long uploaded = -1;
+    private long opacityRevision = -1;
+    private boolean opaque;
     private int texture = -1, width, height;
     private ByteBuffer transfer;
     private boolean failed;
@@ -63,7 +65,7 @@ final class Playback {
         ranges = intervals;
         reader = new Track.Reader(root);
         motion = new Motion.Reader(root);
-        uploaded = cursorId = -1;
+        uploaded = opacityRevision = cursorId = -1;
         width = height = 0;
         failed = motionFailed = false;
     }
@@ -109,6 +111,17 @@ final class Playback {
             var window = mc.getWindow();
             UiRect rect = UiRect.fit(width, height, (float)(window.getWidth() / window.getGuiScale()),
                     (float)(window.getHeight() / window.getGuiScale()));
+            // Do not expose a moving replay in the margins of a frozen, fitted screen.
+            if (rect.x() >= 0.5f || rect.y() >= 0.5f) {
+                if (opacityRevision != reader.revision()) {
+                    opaque = UiRect.opaque(reader.pixels());
+                    opacityRevision = reader.revision();
+                }
+                if (opaque) {
+                    graphics.fill(0, 0, window.getGuiScaledWidth(), window.getGuiScaledHeight(), 0xff000000);
+                    graphics.flush();
+                }
+            }
             PovRenderer.blitLayer(texture, rect, reader.pixels(), width);
             if (FlashbackPov.settings.cursor) {
                 var pointer = frame == null ? null : frame.pointer();

@@ -13,6 +13,7 @@ final class Readback implements AutoCloseable {
         long fence;
         int bytes, w, h;
         double time;
+        boolean opaque;
     }
 
     private final ArrayDeque<Slot> pending = new ArrayDeque<>();
@@ -27,7 +28,7 @@ final class Readback implements AutoCloseable {
 
     boolean full() { return pending.size() >= 3; }
 
-    void issue(double time, int width, int height) {
+    void issue(double time, int width, int height, boolean opaque) {
         var slot = free.isEmpty() ? new Slot() : free.removeFirst();
         int old = glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING);
         int alignment = glGetInteger(GL_PACK_ALIGNMENT);
@@ -46,6 +47,7 @@ final class Readback implements AutoCloseable {
             slot.w = width;
             slot.h = height;
             slot.time = time;
+            slot.opaque = opaque;
             glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
             slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             pending.addLast(slot);
@@ -79,7 +81,7 @@ final class Readback implements AutoCloseable {
                 byte[] pixels = spare != null && spare.length == slot.bytes ? spare : new byte[slot.bytes];
                 mapped.get(pixels);
                 if (!glUnmapBuffer(GL_PIXEL_PACK_BUFFER)) throw new IllegalStateException("POV buffer lost");
-                owner.submit(slot.time, slot.w, slot.h, pixels, () -> {
+                owner.submit(slot.time, slot.w, slot.h, pixels, slot.opaque, () -> {
                     pool.offer(pixels);
                     if (!finish) copies.release();
                 });

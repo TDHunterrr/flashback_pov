@@ -23,6 +23,13 @@ public interface PovRecording {
                 && !(mc.screen instanceof ReceivingLevelScreen);
     }
 
+    static boolean pausedScreen(Minecraft mc, Recorder recorder) {
+        if (mc.screen == null || !includePause(recorder)) return false;
+        // Vanilla updates isPaused after swapping buffers, one frame after opening Esc.
+        var server = mc.getSingleplayerServer();
+        return mc.isPaused() || (server != null && !server.isPublished() && mc.screen.isPauseScreen());
+    }
+
     static void set(Recorder recorder, boolean enabled) {
         if (recorder == null || enabled == active(recorder)) return;
         if (!enabled) PovRenderer.stopSegment(recorder);

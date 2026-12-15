@@ -22,6 +22,7 @@ public final class PovRenderer {
     private static Motion.View view, recordedView;
     private static float recordedFov;
     public static boolean capturing;
+    private static boolean pausedFrame;
 
     private static AbstractClientPlayer target;
     private static boolean renderingWorld, replayLayer;
@@ -125,8 +126,10 @@ public final class PovRenderer {
         if (server != null && replayLayer && FlashbackPov.settings.playback && playback != null && playback.server == server) {
             return playback.draw(mc, graphics);
         }
+        boolean pausedMenu = PovRecording.pausedScreen(mc, recorder);
+        if (capture != null && (!pausedMenu || !recorder.readyToWrite())) capture.resumeWorld();
         if (!PovRecording.active(recorder) || !recorder.readyToWrite() || recorder.isPaused()
-                || mc.player == null || (mc.isPaused() && !PovRecording.includePause(recorder))
+                || mc.player == null || (mc.isPaused() && !pausedMenu)
                 || mc.getOverlay() != null || mc.screen instanceof ReceivingLevelScreen)
             return false;
 
@@ -135,9 +138,15 @@ public final class PovRenderer {
         if (capture == null) capture = new Capture(recorder, main.width, main.height);
         capture.sampleMotion(mc, recordedView, main.width, main.height);
         boolean stableMenu = mc.screen != null && FlashbackPov.settings.screens
-                && (mc.isPaused() || mc.options.getMenuBackgroundBlurriness() > 0);
+                && (pausedMenu || mc.options.getMenuBackgroundBlurriness() > 0);
         if (capture.prepareUi(stableMenu)) {
             graphics.flush();
+            if (pausedMenu) {
+                // Vanilla renders the HUD, blur and menu normally on the frozen world.
+                capture.pauseWorld(main);
+                pausedFrame = true;
+                return false;
+            }
             capture.begin(main.width, main.height);
             capturing = true;
             RenderSystem.defaultBlendFunc();
@@ -191,18 +200,19 @@ public final class PovRenderer {
     }
 
     public static void finish() {
-        if (!capturing) return;
-        capturing = false;
+        if (!capturing && !pausedFrame) return;
+        boolean paused = pausedFrame;
+        capturing = pausedFrame = false;
         Minecraft mc = Minecraft.getInstance();
         try {
-            capture.sample();
+            capture.sample(paused ? mc.getMainRenderTarget() : capture.layer, paused);
         } catch (RuntimeException e) {
             capture.failed = true;
             FlashbackPov.LOG.error("Failed to read the UI layer", e);
         } finally {
             mc.getMainRenderTarget().bindWrite(true);
             // With blur, the live HUD was already composited before the menu opened.
-            composite(capture.activeLayer().getColorTextureId());
+            if (!paused) composite(capture.activeLayer().getColorTextureId());
         }
     }
 
@@ -268,7 +278,7 @@ public final class PovRenderer {
     }
 
     public static void close() {
-        capturing = false;
+        capturing = pausedFrame = false;
         if (capture != null) capture.close();
         if (playback != null) playback.close();
         capture = null;

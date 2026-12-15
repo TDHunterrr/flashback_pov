@@ -11,6 +11,13 @@ public record UiRect(float x, float y, float width, float height) {
     float mapX(float u) { return x + u * width; }
     float mapY(float v) { return y + v * height; }
 
+    static boolean opaque(byte[] rgba) {
+        for (int i = 3; i < rgba.length; i += 4) {
+            if (rgba[i] != (byte)255) return false;
+        }
+        return rgba.length > 0;
+    }
+
     static boolean hasBackdrop(byte[] rgba, int width) {
         int last = rgba.length - 4, row = 4 * width;
         if ((rgba[3] & 255) < 16 || (rgba[3] & 255) == 255) return false;

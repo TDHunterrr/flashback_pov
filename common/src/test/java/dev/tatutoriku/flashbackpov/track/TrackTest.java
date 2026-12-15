@@ -38,6 +38,22 @@ class TrackTest {
         }
     }
 
+    @Test void pausedBackgroundSurvivesSeekingAndClearsOnResume() throws IOException {
+        var writer = new Track.Writer(root);
+        byte[] hud = {0, 0, 0, 0, 12, 20, 7, (byte)255};
+        byte[] paused = {14, 18, 25, (byte)255, 12, 20, 7, (byte)255};
+        writer.append(38, 2, 1, hud, null);
+        writer.append(39, 2, 1, paused, null);
+        writer.append(40.25, 2, 1, paused, null);
+        writer.append(41, 2, 1, hud, null);
+        try (var reader = new Track.Reader(root)) {
+            for (double t : new double[]{38, 39, 40, 40.9, 41, 40.5, 38.5}) {
+                assertTrue(reader.seek(t));
+                assertArrayEquals(t >= 39 && t < 41 ? paused : hud, reader.pixels());
+            }
+        }
+    }
+
     @Test void visibleCursorInterpolatesWhileStaticImageStaysCached() throws IOException {
         var writer = new Track.Writer(root);
         byte[] pixels = {0, 1, 2, 3};

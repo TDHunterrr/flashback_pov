@@ -1,6 +1,9 @@
 package dev.tatutoriku.flashbackpov.mixin;
 
 import com.moulberry.flashback.record.ReplayExporter;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.tatutoriku.flashbackpov.ReplaySaves;
 import dev.tatutoriku.flashbackpov.track.Track;
 import dev.tatutoriku.flashbackpov.PovExtension;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +17,16 @@ import java.util.zip.ZipOutputStream;
 
 @Mixin(value = ReplayExporter.class, remap = false)
 abstract class ReplayExporterMixin {
+    @WrapMethod(method = "export")
+    private static void pov$watchSave(Path folder, Path output, String name, Operation<Void> original) {
+        ReplaySaves.begin(output);
+        try {
+            original.call(folder, output, name);
+        } finally {
+            ReplaySaves.finish(output);
+        }
+    }
+
     @Inject(method = "export", at = @At("RETURN"))
     private static void pov$saved(Path folder, Path output, String name, CallbackInfo ci) {
         PovExtension.onSaved(folder, output);

@@ -1,5 +1,6 @@
 package dev.tatutoriku.flashbackpov;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.moulberry.flashback.record.Recorder;
@@ -32,7 +33,7 @@ final class Capture {
     private boolean nativeCursor = Platform.isWindows();
     private volatile boolean motionFailed;
     private TextureTarget reduced, menu;
-    private boolean drawingMenu, saveUi;
+    private boolean drawingMenu, saveUi, frozen;
     private ScreenSizes.Size screen;
     private double time, nextUi = -1, nextMotion = -1;
     private boolean inSegment;
@@ -46,6 +47,38 @@ final class Capture {
         writer = new Track.Writer(folder);
         layer = new TextureTarget(w, h, true, Minecraft.ON_OSX);
         layer.setClearColor(0, 0, 0, 0);
+    }
+
+    // Before vanilla draws the HUD, keep a single copy of the paused world on the GPU.
+    // Reusing the idle HUD target also stops render-time animations such as dropped items.
+    void pauseWorld(RenderTarget main) {
+        if (layer.width != main.width || layer.height != main.height) {
+            layer.resize(main.width, main.height, Minecraft.ON_OSX);
+            frozen = false;
+        }
+        drawingMenu = false;
+        try {
+            copyColor(frozen ? layer : main, frozen ? main : layer, GL_NEAREST);
+            frozen = true;
+        } finally {
+            main.bindWrite(true);
+        }
+    }
+
+    void resumeWorld() { frozen = false; }
+
+    private static void copyColor(RenderTarget src, RenderTarget dest, int filter) {
+        boolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        if (scissor) glDisable(GL_SCISSOR_TEST);
+        try {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, src.frameBufferId);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dest.frameBufferId);
+            glDrawBuffer(GL_COLOR_ATTACHMENT0);
+            glBlitFramebuffer(0, 0, src.width, src.height, 0, 0, dest.width, dest.height, GL_COLOR_BUFFER_BIT, filter);
+        } finally {
+            if (scissor) glEnable(GL_SCISSOR_TEST);
+        }
     }
 
     void begin(int w, int h) {
@@ -120,6 +153,7 @@ final class Capture {
     }
 
     void stopSegment() {
+        resumeWorld();
         if (!inSegment) return;
         endTick(true); // Drain GPU reads and motion samples before writing the stop marker.
         previousEnd = Math.max(Math.nextUp(time), now(Minecraft.getInstance()));
@@ -204,12 +238,12 @@ final class Capture {
         return !readback.full();
     }
 
-    void sample() {
+    void sample(RenderTarget source, boolean opaque) {
         if (!saveUi) return;
-        mergeMenu();
+        if (!opaque) mergeMenu();
         nextUi = deadline(time, nextUi, 20.0 / FlashbackPov.settings.uiFps);
 
-        int w = layer.width, h = layer.height;
+        int w = source.width, h = source.height;
         double ratio = FlashbackPov.settings.quality.scale(w,h);
         if (ratio < 1) {
             w = Math.max(1, (int)Math.round(w * ratio));
@@ -217,29 +251,21 @@ final class Capture {
             if ((long)w*h>Track.MAX_PIXELS) w=Track.MAX_PIXELS/h;
             if (reduced == null) reduced = new TextureTarget(w, h, false, Minecraft.ON_OSX);
             else if (reduced.width != w || reduced.height != h) reduced.resize(w, h, Minecraft.ON_OSX);
-            boolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-            if (scissor) glDisable(GL_SCISSOR_TEST);
-            try {
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, layer.frameBufferId);
-                glReadBuffer(GL_COLOR_ATTACHMENT0);
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, reduced.frameBufferId);
-                glDrawBuffer(GL_COLOR_ATTACHMENT0);
-                glBlitFramebuffer(0, 0, layer.width, layer.height, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-            } finally {
-                if (scissor) glEnable(GL_SCISSOR_TEST);
-            }
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, reduced.frameBufferId);
-        } else {
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, layer.frameBufferId);
+            copyColor(source, reduced, GL_LINEAR);
+            source = reduced;
         }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, source.frameBufferId);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
-        readback.issue(time, w, h);
+        readback.issue(time, w, h, opaque);
     }
 
-    void submit(double time, int width, int height, byte[] pixels, Runnable recycle) {
+    void submit(double time, int width, int height, byte[] pixels, boolean opaque, Runnable recycle) {
         // Flashback drains this queue before exporting or discarding a recording.
         recorder.submitCustomTask(ignored -> {
             try {
+                // The game framebuffer's alpha is undefined for compositing. A paused
+                // frame must cover the independently animated replay world completely.
+                if (opaque) for (int i = 3; i < pixels.length; i += 4) pixels[i] = (byte)255;
                 if (!failed) writer.append(time, width, height, pixels, null);
             } catch (IOException | RuntimeException e) {
                 failed = true;

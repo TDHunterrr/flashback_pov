@@ -104,6 +104,11 @@ Choose automatic recording to capture your perspective whenever Flashback starts
 
 For example, recording a 2560 × 1440 game at 1080p UI quality still gives you a 2560 × 1440 video
 with **Match recorded screen** enabled. Lowering UI quality reduces the amount of data captured.
+While the game is paused, POV holds the world still and records the whole game image at the
+selected UI quality, including the menu blur. The cursor and menus remain interactive.
+The paused background keeps the original lighting and shaders even if you change them for export.
+Opening a menu on a running multiplayer server does not freeze the world.
+
 Place First Person keys around the menu sequence to show the recorded UI. Other camera tracks
 use the same timeline, so the pause also adds time to free-camera shots. Older recordings
 cannot recover menus that were skipped.
