@@ -1,0 +1,21 @@
+package dev.tatutoriku.flashbackpov;
+
+import com.moulberry.flashback.record.Recorder;
+
+/** Each Flashback recorder owns its toggle, including recordings started by command. */
+public interface PovRecording {
+    boolean pov$enabled();
+    void pov$setEnabled(boolean enabled);
+
+    static boolean autoStart() { return FlashbackPov.settings.start == PovSettings.Start.AUTO; }
+
+    static boolean active(Recorder recorder) {
+        return recorder != null && ((PovRecording)recorder).pov$enabled();
+    }
+
+    static void set(Recorder recorder, boolean enabled) {
+        if (recorder == null || enabled == active(recorder)) return;
+        if (!enabled) PovRenderer.stopSegment(recorder);
+        ((PovRecording)recorder).pov$setEnabled(enabled);
+    }
+}

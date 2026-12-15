@@ -1,0 +1,10 @@
+.gradle/
+build/
+run/
+run-harness/
+runs/
+audit/
+.idea/
+*.iml
+libs/*.jar
+

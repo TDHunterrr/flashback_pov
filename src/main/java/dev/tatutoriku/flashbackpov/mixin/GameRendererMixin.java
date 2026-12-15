@@ -1,0 +1,88 @@
+package dev.tatutoriku.flashbackpov.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.tatutoriku.flashbackpov.PovRenderer;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.injection.At;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix4fc;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(GameRenderer.class)
+abstract class GameRendererMixin {
+    @Shadow protected abstract void bobHurt(PoseStack stack, float tick);
+    @Shadow protected abstract void bobView(PoseStack stack, float tick);
+    @WrapMethod(method = "renderLevel")
+    private void pov$world(DeltaTracker timer, Operation<Void> original) {
+        try {
+            PovRenderer.beginWorld();
+            original.call(timer);
+        } finally {
+            PovRenderer.endWorld();
+        }
+    }
+
+    @ModifyExpressionValue(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;getFov(Lnet/minecraft/client/Camera;FZ)D"))
+    private double pov$fov(double value) {
+        return PovRenderer.fov(value);
+    }
+
+    @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lorg/joml/Matrix4f;mul(Lorg/joml/Matrix4fc;)Lorg/joml/Matrix4f;", remap = false), index = 0)
+    private Matrix4fc pov$captureBob(Matrix4fc transform) {
+        if (PovRenderer.wantsCamera()) {
+            // Iris moves bobbing to the model-view pass. In that case the projection input is identity.
+            if ((transform.properties() & org.joml.Matrix4fc.PROPERTY_IDENTITY) != 0 || transform.equals(new org.joml.Matrix4f(), 0f)) {
+                var mc = Minecraft.getInstance();
+                var stack = new PoseStack();
+                float partial = mc.gameRenderer.getMainCamera().getPartialTickTime();
+                bobHurt(stack, partial);
+                if (mc.options.bobView().get()) bobView(stack, partial);
+                PovRenderer.recordView(stack.last().pose());
+            } else {
+                PovRenderer.recordView(transform);
+            }
+        }
+        return transform;
+    }
+
+    // This pair runs for both the world and the hand. Apply the recorded combined transform once.
+    @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)
+    private void pov$applyBob(PoseStack stack, float partial, CallbackInfo ci) {
+        var view = PovRenderer.view();
+        if (view != null) {
+            stack.mulPose(view.transform());
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
+    private void pov$skipDuplicateBob(CallbackInfo ci) {
+        if (PovRenderer.view() != null) ci.cancel();
+    }
+
+    @WrapOperation(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V"))
+    private void pov$begin(Gui gui, GuiGraphics graphics, DeltaTracker timer, Operation<Void> original) {
+        if (!PovRenderer.begin(graphics)) original.call(gui, graphics, timer);
+        PovRenderer.afterHud(graphics);
+    }
+
+    @WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;flush()V"))
+    private void pov$finish(GuiGraphics graphics, Operation<Void> original) {
+        original.call(graphics);
+        PovRenderer.finish();
+    }
+}

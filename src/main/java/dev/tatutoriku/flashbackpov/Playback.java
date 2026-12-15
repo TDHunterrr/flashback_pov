@@ -1,0 +1,220 @@
+package dev.tatutoriku.flashbackpov;
+
+import com.mojang.blaze3d.platform.TextureUtil;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.moulberry.flashback.playback.ReplayServer;
+import dev.tatutoriku.flashbackpov.mixin.ServerAccess;
+import dev.tatutoriku.flashbackpov.track.Track;
+import dev.tatutoriku.flashbackpov.track.Motion;
+import dev.tatutoriku.flashbackpov.track.CursorShape;
+import dev.tatutoriku.flashbackpov.track.RecordingRanges;
+import com.sun.jna.Platform;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.util.UUID;
+
+final class Playback {
+    final ReplayServer server;
+    private Track.Reader reader;
+    private Path root;
+    private Motion.Reader motion;
+    private final java.util.List<PovExtension.Source> clips = new java.util.ArrayList<>();
+    private RecordingRanges ranges;
+    private Motion.Frame frame;
+    private double time;
+    private boolean active, motionFailed;
+    private int cursorTexture = -1, cursorId = -1;
+    private CursorShape shape;
+    private long uploaded = -1;
+    private int texture = -1, width, height;
+    private ByteBuffer transfer;
+    private boolean failed;
+
+    final UUID owner;
+    Playback(ReplayServer server, UUID owner, boolean recorder) {
+        this.server = server;
+        this.owner = owner;
+        var base = ((ServerAccess)server).pov$archive().getPath("/");
+        try {
+            if (!recorder) {
+                if (PovExtension.instance==null) { ranges=RecordingRanges.NONE; return; }
+                clips.addAll(PovExtension.instance.sources(base,owner));
+                if (clips.isEmpty()) { ranges=RecordingRanges.NONE; return; }
+                base=clips.getFirst().root();
+            }
+            open(base);
+        }
+        catch (IOException | RuntimeException e) {
+            ranges = RecordingRanges.NONE;
+            FlashbackPov.LOG.warn("Invalid POV intervals, using Flashback playback", e);
+        }
+    }
+
+    private void open(Path path) throws IOException {
+        var intervals = RecordingRanges.load(path);
+        if (reader!=null) close();
+        root = path;
+        ranges = intervals;
+        reader = new Track.Reader(root);
+        motion = new Motion.Reader(root);
+        uploaded = cursorId = -1;
+        width = height = 0;
+        failed = motionFailed = false;
+    }
+
+    boolean inGap() { return !clips.isEmpty() && time < 0; }
+
+    Motion.View prepare(double time) {
+        if (!clips.isEmpty()) {
+            double hostTime=time;
+            time=-1;
+            for (var clip:clips) {
+                double local=clip.time().applyAsDouble(hostTime);
+                if (local<0) continue;
+                try {
+                    if (!clip.root().equals(root)) open(clip.root());
+                    time=local;
+                } catch (IOException e) { FlashbackPov.LOG.warn("Invalid POV clip",e); }
+                break;
+            }
+        }
+        time=ranges.playbackTime(time);
+        this.time = time;
+        frame = null;
+        double end = ranges.endAt(time);
+        active = end >= 0;
+        if (!active) return null;
+        if (!motionFailed) {
+            try { frame = motion.at(time, FlashbackPov.settings.interpolateLook, end); }
+            catch (IOException | RuntimeException e) {
+                motionFailed = true;
+                FlashbackPov.LOG.warn("Invalid POV motion, using Flashback camera", e);
+            }
+        }
+        return FlashbackPov.settings.camera && frame != null ? frame.view() : null;
+    }
+
+    boolean draw(Minecraft mc, GuiGraphics graphics) {
+        if (!active || failed || reader==null || mc.options.hideGui) return false;
+        try {
+            if (!reader.seek(time) || !reader.hasData()) return false;
+            if (uploaded != reader.revision()) upload();
+            graphics.flush();
+            var window = mc.getWindow();
+            UiRect rect = UiRect.fit(width, height, (float)(window.getWidth() / window.getGuiScale()),
+                    (float)(window.getHeight() / window.getGuiScale()));
+            PovRenderer.blitLayer(texture, rect, reader.pixels(), width);
+            if (FlashbackPov.settings.cursor) {
+                var pointer = frame == null ? null : frame.pointer();
+                var legacy = reader.cursor(time);
+                if (pointer == null && legacy != null) pointer = new Motion.Pointer(legacy, 0, reader.width(), reader.height());
+                if (pointer != null) drawPointer(graphics, pointer, rect);
+            }
+            return true;
+        } catch (IOException | RuntimeException e) {
+            failed = true;
+            FlashbackPov.LOG.warn("Invalid POV track, falling back to the Flashback HUD", e);
+            close();
+            return false;
+        }
+    }
+
+    private void upload() {
+        if (texture == -1) texture = TextureUtil.generateTextureId();
+        if (width != reader.width() || height != reader.height()) {
+            width = reader.width();
+            height = reader.height();
+            TextureUtil.prepareImage(texture, width, height);
+            clampTexture(texture);
+        }
+        RenderSystem.bindTexture(texture);
+        byte[] pixels = reader.pixels();
+        int first = reader.firstRow(), rows = reader.endRow() - first;
+        if (rows <= 0) return;
+        if (transfer == null || transfer.capacity() < pixels.length) transfer = ByteBuffer.allocateDirect(pixels.length);
+        transfer.clear().put(pixels, first * width * 4, rows * width * 4).flip();
+        unpack();
+        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, first, width, rows, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, transfer);
+        uploaded = reader.revision();
+    }
+
+    private static void unpack() {
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+    }
+
+    // Avoid repeating the left edge of the cursor at the right edge on fractional positions.
+    private static void clampTexture(int id) {
+        RenderSystem.bindTexture(id);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+    }
+
+    private void drawPointer(GuiGraphics graphics, Motion.Pointer pointer, UiRect rect) {
+        if (pointer.shape() != cursorId) {
+            cursorId = pointer.shape();
+            shape = null;
+            try {
+                if (cursorId > 0) shape = CursorShape.load(root, cursorId);
+                if (shape == null && Platform.isWindows()) shape = WindowsCursor.read(WindowsCursor.current(false));
+            } catch (IOException | LinkageError | RuntimeException e) {
+                FlashbackPov.LOG.warn("Cursor shape unavailable", e);
+            }
+            if (shape != null) {
+                if (cursorTexture == -1) cursorTexture = TextureUtil.generateTextureId();
+                TextureUtil.prepareImage(cursorTexture, shape.width(), shape.height());
+                clampTexture(cursorTexture);
+                ByteBuffer upload = ByteBuffer.allocateDirect(shape.rgba().length).put(shape.rgba()).flip();
+                unpack();
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, shape.width(), shape.height(),
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, upload);
+            }
+        }
+        if (shape == null) {
+            drawCursor(graphics, pointer.position(), rect);
+            return;
+        }
+        float scale = Math.min(rect.width() / pointer.width(), rect.height() / pointer.height());
+        PovRenderer.blit(cursorTexture, rect.mapX(pointer.position().x()) - shape.hotX()*scale,
+                rect.mapY(pointer.position().y()) - shape.hotY()*scale, shape.width()*scale, shape.height()*scale, true);
+    }
+
+    private static final String[] ARROW = {
+            "#", "##", "#.#", "#..#", "#...#", "#....#", "#.....#", "#......#",
+            "#.......#", "#....####", "#..#.#", "#.# #.#", "##  #.#", "     ##"
+    };
+
+    private static void drawCursor(GuiGraphics graphics, Track.Cursor cursor, UiRect rect) {
+        var pose = graphics.pose();
+        pose.pushPose();
+        float unit = rect.height() / 360;
+        pose.translate(rect.mapX(cursor.x()), rect.mapY(cursor.y()), 100);
+        pose.scale(unit, unit, 1);
+        for (int y = 0; y < ARROW.length; y++) {
+            for (int x = 0; x < ARROW[y].length(); x++) {
+                char pixel = ARROW[y].charAt(x);
+                if (pixel != ' ') graphics.fill(x, y, x + 1, y + 1, pixel == '#' ? 0xFF151515 : 0xFFFFFFFF);
+            }
+        }
+        pose.popPose();
+        graphics.flush();
+    }
+
+    void close() {
+        RenderSystem.setShaderTexture(0, 0);
+        if (cursorTexture != -1) TextureUtil.releaseTextureId(cursorTexture);
+        cursorTexture = -1;
+        if (texture != -1) TextureUtil.releaseTextureId(texture);
+        texture = -1;
+        transfer = null;
+        try { if (reader!=null) reader.close(); }
+        catch (IOException e) { FlashbackPov.LOG.debug("Closing POV track", e); }
+    }
+}

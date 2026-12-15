@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "flashback_pov",
+  "version": "${version}",
+  "name": "Flashback POV",
+  "icon": "assets/flashback_pov/icon.png",
+  "environment": "client",
+  "description": "Captures a first-person UI and cursor track inside Flashback replays.",
+  "authors": [
+    "tatuto-riku"
+  ],
+  "license": "MIT",
+  "entrypoints": {
+    "client": [
+      "dev.tatutoriku.flashbackpov.FlashbackPov"
+    ],
+    "modmenu": [
+      "dev.tatutoriku.flashbackpov.ModMenuIntegration"
+    ]
+  },
+  "suggests": {
+    "modmenu": "*"
+  },
+  "mixins": [
+    "flashback_pov.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "flashback": "=0.39.10"
+  }
+}

@@ -1,0 +1,112 @@
+<p align="center"><img src="./images/icon.png" alt="Flashback POV" width="200"></p>
+<h1 align="center">Flashback POV</h1>
+
+<p align="center">
+  Minecraft 1.21.1 &nbsp;·&nbsp; Fabric &nbsp;·&nbsp; Client-side
+</p>
+
+Flashback POV adds a **First Person** track to [Flashback](https://modrinth.com/mod/flashback).
+Cut from a free camera to the moment you opened your inventory, then cut back to a wide shot.
+The replay keeps your camera movement, view bobbing, HUD, menus, and cursor together.
+
+<!-- <img src="./images/gameplay.png" alt="First-person footage with the recorded hotbar and held item"> -->
+
+<h1>Requirements</h1>
+
+- Minecraft 1.21.1 and Java 21
+- [Fabric Loader](https://fabricmc.net/) 0.16.0 or newer
+- [Fabric API](https://modrinth.com/mod/fabric-api)
+- [Flashback](https://modrinth.com/mod/flashback) **0.39.10**
+
+Install Flashback POV and its dependencies in your client's `mods` folder.
+You can record your own perspective on a multiplayer server without installing anything on the server.
+[Mod Menu](https://modrinth.com/mod/modmenu) is optional.
+
+<h1>How to use</h1>
+
+### 1. Record your perspective
+
+Start a normal Flashback recording from the pause menu. Then press **Start POV Recording**.
+If Flashback's controls are on the left or right, look for the green dot inside a viewfinder
+at the bottom of the recording controls. It turns into a red square while POV recording is active.
+
+<!--
+<p align="center">
+  <img src="./images/record.png" alt="The green Start POV Recording button and the red stop button">
+  <br>Start Flashback first. The POV button appears once recording begins.
+</p>
+-->
+
+Press the red square to stop only the POV recording. You can restart it later in the same replay.
+Finishing the Flashback recording also stops POV capture. Save the replay as usual.
+
+**Before sharing a replay**, check for private chat, coordinates, and text you typed.
+The replay ZIP contains the recorded UI even if you hide it during export.
+
+### 2. Mark the first-person shot
+
+Open the replay and add a **First Person** track to the timeline.
+Place **two keyframes** on that track, one where the shot starts and one where it ends.
+The first key switches to your recorded view. The second returns to the editor camera.
+
+<!--
+<p align="center">
+  <img src="./images/timeline.png" alt="Two First Person keys at ticks 0 and 100 above a camera track">
+  <br>At 20 ticks per second, keys at 0 and 100 give you five seconds of first-person footage.
+</p>
+-->
+
+A single key has no effect. If a camera track overrides your shot, move **First Person** above it.
+For two separate shots with a free-camera gap, use two First Person tracks with a pair of keys on each.
+
+### 3. Export the video
+
+Open **Export to Video** and leave **No GUI** off to include the recorded HUD.
+**Match recorded screen** is checked by default when a first-person shot is active in the export range.
+The resolution fields show the original gameplay size and stay locked until you uncheck it.
+
+<!--
+<p align="center">
+  <img src="./images/export.png" alt="Match recorded screen checked above the disabled resolution fields">
+  <br>Uncheck Match recorded screen to enter a custom video size.
+</p>
+-->
+
+If you resized the game, the first active POV shot in the export range determines the video size.
+Odd dimensions round up to the next even pixel. Older recordings without screen-size data
+use manual resolution. Flashback's editor preview and the UI capture quality do not set the video resolution.
+
+<h1>Recording settings</h1>
+
+Open **POV Settings** from the replay list or use Mod Menu.
+Choose automatic recording to capture your perspective whenever Flashback starts.
+
+<!-- <p align="center"><img src="./images/settings.png" alt="POV recording quality and frame rate controls"></p> -->
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| UI quality | 1080p | Maximum height of the saved HUD and menus. Choose 540p, 720p, 1080p, or 1440p. |
+| UI capture | 60 fps | HUD and menu updates, from 20 to 120 fps. |
+| POV capture | 60 fps | Camera movement, bobbing, and the pointer, from 20 to 240 fps. |
+
+For example, recording a 2560 × 1440 game at 1080p UI quality still gives you a 2560 × 1440 video
+with **Match recorded screen** enabled. Lowering UI quality reduces the amount of data captured.
+The game frame rate limits how often samples are available. Set the final video frame rate in Flashback.
+
+<h1>Compatibility</h1>
+
+Tested with Iris, Sodium, and Complementary Unbound on Fabric 1.21.1.
+Windows cursor capture uses the system pointer when available. Other platforms use a fallback arrow.
+Menu blur and crosshair colors can differ from live gameplay.
+
+When moving an edited replay to another computer, copy both the replay ZIP and its matching
+`flashback/editor_states/<replay-id>.json`. Install Flashback POV on the editing computer too.
+
+<h1>Building</h1>
+
+Use JDK 21. Run `./gradlew build` on macOS or Linux, or `gradlew.bat build` on Windows.
+The installable JAR is in `build/libs/`. The `-sources.jar` file is for developers.
+
+<h1>License</h1>
+
+This project is available under the [MIT License](LICENSE).
