@@ -134,7 +134,9 @@ public final class PovRenderer {
         if (main.width <= 0 || main.height <= 0) return false;
         if (capture == null) capture = new Capture(recorder, main.width, main.height);
         capture.sampleMotion(mc, recordedView, main.width, main.height);
-        if (!capture.failed && capture.needsUi()) {
+        boolean stableMenu = mc.screen != null && FlashbackPov.settings.screens
+                && (mc.isPaused() || mc.options.getMenuBackgroundBlurriness() > 0);
+        if (capture.prepareUi(stableMenu)) {
             graphics.flush();
             capture.begin(main.width, main.height);
             capturing = true;
@@ -162,7 +164,23 @@ public final class PovRenderer {
     }
 
     public static void bindLayer() {
-        if (capturing) capture.layer.bindWrite(false);
+        if (capturing) capture.activeLayer().bindWrite(false);
+    }
+
+    public static void blurMenu(Runnable blur) {
+        if (!capturing || Minecraft.getInstance().options.getMenuBackgroundBlurriness() < 1) {
+            blur.run();
+            return;
+        }
+        // Vanilla alternates between its scratch and main targets. Redirecting a blur
+        // pass into the HUD would clear the hotbar and capture the world as UI.
+        worldPass(() -> {
+            composite(capture.activeLayer().getColorTextureId());
+            capture.mergeMenu();
+            Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+            blur.run();
+            capture.beginMenu();
+        });
     }
 
     public static void afterHud(GuiGraphics graphics) {
@@ -183,7 +201,8 @@ public final class PovRenderer {
             FlashbackPov.LOG.error("Failed to read the UI layer", e);
         } finally {
             mc.getMainRenderTarget().bindWrite(true);
-            composite(capture.layer.getColorTextureId());
+            // With blur, the live HUD was already composited before the menu opened.
+            composite(capture.activeLayer().getColorTextureId());
         }
     }
 

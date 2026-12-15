@@ -31,7 +31,8 @@ final class Capture {
     private final List<Motion.Frame> samples = new ArrayList<>();
     private boolean nativeCursor = Platform.isWindows();
     private volatile boolean motionFailed;
-    private TextureTarget reduced;
+    private TextureTarget reduced, menu;
+    private boolean drawingMenu, saveUi;
     private ScreenSizes.Size screen;
     private double time, nextUi = -1, nextMotion = -1;
     private boolean inSegment;
@@ -48,9 +49,30 @@ final class Capture {
     }
 
     void begin(int w, int h) {
+        drawingMenu = false;
         if (layer.width != w || layer.height != h) layer.resize(w, h, Minecraft.ON_OSX);
         layer.clear(Minecraft.ON_OSX);
         layer.bindWrite(true);
+    }
+
+    // Keep the HUD intact for the replay while the game blurs a copy on the main target.
+    TextureTarget activeLayer() { return drawingMenu ? menu : layer; }
+
+    void beginMenu() {
+        if (menu == null) {
+            menu = new TextureTarget(layer.width, layer.height, true, Minecraft.ON_OSX);
+            menu.setClearColor(0, 0, 0, 0);
+        } else if (menu.width != layer.width || menu.height != layer.height) {
+            menu.resize(layer.width, layer.height, Minecraft.ON_OSX);
+        }
+        menu.clear(Minecraft.ON_OSX);
+        drawingMenu = true;
+    }
+
+    void mergeMenu() {
+        if (!drawingMenu) return;
+        layer.bindWrite(true);
+        PovRenderer.composite(menu.getColorTextureId());
     }
 
     private int shapeId(Minecraft mc) {
@@ -164,7 +186,14 @@ final class Capture {
         return next < 0 || time - next >= step ? time + step : next + step;
     }
 
-    boolean needsUi() {
+    boolean prepareUi(boolean stableMenu) {
+        if (failed) return false;
+        saveUi = needsUi();
+        // Keep the same blend and blur path between samples without reading more pixels.
+        return saveUi || (stableMenu && !failed);
+    }
+
+    private boolean needsUi() {
         if (time < nextUi) return false;
         try { readback.drain(false); }
         catch (RuntimeException e) {
@@ -176,6 +205,8 @@ final class Capture {
     }
 
     void sample() {
+        if (!saveUi) return;
+        mergeMenu();
         nextUi = deadline(time, nextUi, 20.0 / FlashbackPov.settings.uiFps);
 
         int w = layer.width, h = layer.height;
@@ -223,6 +254,7 @@ final class Capture {
         readback.close();
         RenderSystem.setShaderTexture(0, 0);
         layer.destroyBuffers();
+        if (menu != null) menu.destroyBuffers();
         if (reduced != null) reduced.destroyBuffers();
     }
 }
