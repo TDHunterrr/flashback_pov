@@ -166,7 +166,8 @@ final class Capture {
         return !motionFailed && now(mc)>=nextMotion;
     }
 
-    void sampleMotion(Minecraft mc, Motion.View view, int width, int height) {
+    void sampleMotion(Minecraft mc, Motion.View view, Motion.Hand mainHand, Motion.Hand offHand,
+                      int width, int height) {
         time = Math.max(previousEnd, now(mc));
         if (!inSegment) {
             mark(previousEnd < 0 && time <= 2 ? 0 : time, true);
@@ -190,7 +191,7 @@ final class Capture {
                     window.getScreenWidth(), window.getScreenHeight());
             if (pos != null) pointer = new Motion.Pointer(pos, shapeId(mc), window.getScreenWidth(), window.getScreenHeight());
         }
-        samples.add(new Motion.Frame(time, view, pointer));
+        samples.add(new Motion.Frame(time, view, pointer, mainHand, offHand));
     }
 
     void endTick(boolean close) {

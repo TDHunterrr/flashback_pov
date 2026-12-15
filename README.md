@@ -100,7 +100,7 @@ Choose automatic recording to capture your perspective whenever Flashback starts
 | UI quality | 1080p | Maximum height of the saved HUD and menus. Choose 540p, 720p, 1080p, or 1440p. |
 | UI capture | 60 fps | HUD and menu updates, from 20 to 120 fps. |
 | Paused menus | On | With Menus enabled, time spent in a paused game stays on the replay timeline. Pause the Flashback recording to exclude it. |
-| POV capture | 60 fps | Camera movement, bobbing, and the pointer, from 20 to 240 fps. |
+| POV capture | 60 fps | Camera movement, bobbing, hand animations, and the pointer, from 20 to 240 fps. |
 
 For example, recording a 2560 × 1440 game at 1080p UI quality still gives you a 2560 × 1440 video
 with **Match recorded screen** enabled. Lowering UI quality reduces the amount of data captured.
@@ -117,6 +117,10 @@ moving. Mods that animate using real time may still move. Older replays lack the
 The game frame rate limits how often samples are available. Set the final video frame rate in Flashback.
 
 <h1>Compatibility</h1>
+
+Recordings made with 0.6.7 or later preserve the swing and equip progress of each hand.
+This keeps poses such as holding an Iron Handle in Create Aeronautics. Mods that draw
+their own hands without using Minecraft’s first-person arm renderer may behave differently.
 
 Tested with Iris, Sodium, and Complementary Unbound on Fabric 1.21.1.
 Windows cursor capture uses the system pointer when available. Other platforms use a fallback arrow.

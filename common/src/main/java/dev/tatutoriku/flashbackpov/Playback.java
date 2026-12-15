@@ -102,6 +102,11 @@ final class Playback {
         return FlashbackPov.settings.camera && frame != null ? frame.view() : null;
     }
 
+    Motion.Hand hand(boolean main) {
+        if (!active || frame == null) return null;
+        return main ? frame.mainHand() : frame.offHand();
+    }
+
     boolean draw(Minecraft mc, GuiGraphics graphics) {
         if (!active || failed || reader==null || mc.options.hideGui) return false;
         try {

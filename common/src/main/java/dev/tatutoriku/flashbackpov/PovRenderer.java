@@ -21,6 +21,7 @@ public final class PovRenderer {
     private static Playback playback;
     private static Motion.View view, recordedView;
     private static float recordedFov;
+    private static Motion.Hand recordedMain, recordedOff;
     public static boolean capturing;
     private static boolean pausedFrame;
 
@@ -41,6 +42,7 @@ public final class PovRenderer {
         var previous = target;
         target = null;
         view = recordedView = null;
+        recordedMain = recordedOff = null;
         renderingWorld = true;
         replayLayer = false;
         var server = Flashback.getReplayServer();
@@ -93,6 +95,20 @@ public final class PovRenderer {
                 && (capture==null || capture.recorder!=recorder || capture.needsMotion(Minecraft.getInstance()));
     }
 
+    public static Motion.Hand handProgress(AbstractClientPlayer player, boolean main, float swing, float equip) {
+        if (!renderingWorld) return null;
+        if (player == target && playback != null) return playback.hand(main);
+        if (PovRecording.active(Flashback.RECORDER)) {
+            var mc = Minecraft.getInstance();
+            if (player == mc.player && mc.options.getCameraType().isFirstPerson()
+                    && mc.gameRenderer.getMainCamera().getEntity() == player) {
+                if (main) recordedMain = Motion.Hand.of(swing, equip);
+                else recordedOff = Motion.Hand.of(swing, equip);
+            }
+        }
+        return null;
+    }
+
     public static void recordView(Matrix4fc transform) {
         var mc = Minecraft.getInstance();
         Camera camera = mc.gameRenderer.getMainCamera();
@@ -137,7 +153,7 @@ public final class PovRenderer {
         var main = mc.getMainRenderTarget();
         if (main.width <= 0 || main.height <= 0) return false;
         if (capture == null) capture = new Capture(recorder, main.width, main.height);
-        capture.sampleMotion(mc, recordedView, main.width, main.height);
+        capture.sampleMotion(mc, recordedView, recordedMain, recordedOff, main.width, main.height);
         boolean stableMenu = mc.screen != null && FlashbackPov.settings.screens
                 && (pausedMenu || mc.options.getMenuBackgroundBlurriness() > 0);
         if (capture.prepareUi(stableMenu)) {
@@ -288,5 +304,6 @@ public final class PovRenderer {
         target = null;
         renderingWorld = false;
         view = recordedView = null;
+        recordedMain = recordedOff = null;
     }
 }

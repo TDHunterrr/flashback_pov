@@ -9,7 +9,8 @@ import java.util.*;
 
 /** Small samples independent of UI readback. Times are Flashback ticks including the render fraction. */
 public final class Motion {
-    private static final int MAGIC = 0x504F4D01;
+    private static final int LEGACY = 0x504F4D01;
+    private static final int MAGIC = 0x504F4D02;
     private static final int MAX_SAMPLES = 1024;
     public record View(double x, double y, double z, float yaw, float pitch, float fov,
                        float dx, float dy, float dz, Quaternionf tilt) {
@@ -53,7 +54,40 @@ public final class Motion {
     }
 
     public record Pointer(Track.Cursor position, int shape, int width, int height) {}
-    public record Frame(double time, View view, Pointer pointer) {}
+    // These are the two values Minecraft actually passed to its first-person renderer.
+    // A sustained local swing can have no corresponding network animation after tick one.
+    public record Hand(float swing, float equip) {
+        public static Hand of(float swing, float equip) {
+            if (!(swing >= 0 && swing <= 1 && Math.abs(equip) <= 4)) return null;
+            return swing == 0 && equip == 0 ? IDLE : new Hand(swing, equip);
+        }
+
+        private static final Hand IDLE = new Hand(0, 0);
+
+        private void write(DataOutput out) throws IOException {
+            out.writeFloat(swing);
+            out.writeFloat(equip);
+        }
+
+        private static Hand read(DataInput in) throws IOException {
+            Hand value = of(in.readFloat(), in.readFloat());
+            if (value == null) throw new IOException("Invalid POV hand progress");
+            return value;
+        }
+
+        private static Hand blend(Hand a, Hand b, float t) {
+            if (a == null || b == null || a.equals(b)) return a;
+            // A swing wraps to zero. Never play a backwards swing across the reset.
+            float swing = b.swing < a.swing ? a.swing : a.swing + (b.swing - a.swing) * t;
+            return of(swing, a.equip + (b.equip - a.equip) * t);
+        }
+    }
+
+    public record Frame(double time, View view, Pointer pointer, Hand mainHand, Hand offHand) {
+        public Frame(double time, View view, Pointer pointer) {
+            this(time, view, pointer, null, null);
+        }
+    }
 
     private static Path file(Path root, int segment) {
         return root.resolve(Track.DIRECTORY).resolve("motion_" + segment + ".bin");
@@ -71,7 +105,8 @@ public final class Motion {
             if (first) out.writeInt(MAGIC);
             for (Frame f : frames) {
                 if ((int)f.time / Track.SEGMENT != segment) throw new IOException("Mixed POV segments");
-                out.writeByte((f.view != null ? 1 : 0) | (f.pointer != null ? 2 : 0));
+                out.writeByte((f.view != null ? 1 : 0) | (f.pointer != null ? 2 : 0)
+                        | (f.mainHand != null ? 4 : 0) | (f.offHand != null ? 8 : 0));
                 out.writeDouble(f.time);
                 if (f.view != null) f.view.write(out);
                 if (f.pointer != null) {
@@ -81,6 +116,8 @@ public final class Motion {
                     out.writeShort(f.pointer.width);
                     out.writeShort(f.pointer.height);
                 }
+                if (f.mainHand != null) f.mainHand.write(out);
+                if (f.offHand != null) f.offHand.write(out);
             }
         }
     }
@@ -96,11 +133,12 @@ public final class Motion {
             Path path = file(root, index);
             if (index < 0 || Files.notExists(path)) return;
             try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
-                if (in.readInt() != MAGIC) throw new IOException("Bad POV motion version");
+                int version = in.readInt();
+                if (version != MAGIC && version != LEGACY) throw new IOException("Bad POV motion version");
                 int count = 0;
                 for (int flags; (flags = in.read()) != -1;) {
                     double time = in.readDouble();
-                    if (++count > MAX_SAMPLES || flags > 3 || !Double.isFinite(time) || time < 0 ||
+                    if (++count > MAX_SAMPLES || flags > (version == LEGACY ? 3 : 15) || !Double.isFinite(time) || time < 0 ||
                             (int)time / Track.SEGMENT != index) throw new IOException("Invalid POV timing");
                     View view = (flags & 1) != 0 ? View.read(in) : null;
                     Pointer pointer = null;
@@ -110,7 +148,9 @@ public final class Motion {
                         if (pos == null || w == 0 || h == 0) throw new IOException("Invalid POV pointer");
                         pointer = new Pointer(pos, shape, w, h);
                     }
-                    frames.put(time, new Frame(time, view, pointer));
+                    Hand main = (flags & 4) != 0 ? Hand.read(in) : null;
+                    Hand off = (flags & 8) != 0 ? Hand.read(in) : null;
+                    frames.put(time, new Frame(time, view, pointer, main, off));
                 }
             }
         }
@@ -143,7 +183,8 @@ public final class Motion {
             if (p != null && b.pointer != null) {
                 p = new Pointer(p.position.lerp(b.pointer.position, t), p.shape, p.width, p.height);
             }
-            return new Frame(time, view, p);
+            return new Frame(time, view, p, Hand.blend(a.mainHand, b.mainHand, t),
+                    Hand.blend(a.offHand, b.offHand, t));
         }
     }
 }

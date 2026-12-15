@@ -96,6 +96,44 @@ class MotionTest {
         assertEquals(pointer, reader.at(1.5, true).pointer());
     }
 
+    @Test void sustainedHandsSurviveSegmentBoundariesReleaseAndReverseSeek() throws IOException {
+        var hold = Motion.Hand.of(1f / 6, 0);
+        var off = Motion.Hand.of(.25f, .75f);
+        Motion.append(root, List.of(new Motion.Frame(39.75, null, null, hold, off)));
+        Motion.append(root, List.of(new Motion.Frame(40.25, null, null, hold, off),
+                new Motion.Frame(40.75, null, null, Motion.Hand.of(0, 0), null)));
+        var reader = new Motion.Reader(root);
+        assertEquals(hold, reader.at(40, false).mainHand());
+        assertEquals(off, reader.at(40, false).offHand());
+        assertEquals(Motion.Hand.of(0, 0), reader.at(40.75, false).mainHand());
+        assertNull(reader.at(40.75, false).offHand());
+        assertEquals(hold, reader.at(39.75, true).mainHand());
+        assertNull(reader.at(44, true));
+    }
+
+    @Test void swingResetDoesNotProduceABackwardsStrike() throws IOException {
+        Motion.append(root, List.of(new Motion.Frame(5, null, null, Motion.Hand.of(.95f, 0), null),
+                new Motion.Frame(6, null, null, Motion.Hand.of(.05f, 1), null)));
+        assertEquals(Motion.Hand.of(.95f, .5f), new Motion.Reader(root).at(5.5, true).mainHand());
+        assertNull(Motion.Hand.of(Float.NaN, 0));
+        assertNull(Motion.Hand.of(-1, 0));
+        assertNull(Motion.Hand.of(0, Float.POSITIVE_INFINITY));
+    }
+
+    @Test void oldMotionHasNoHandOverride() throws IOException {
+        var file = Files.createDirectories(root.resolve("flashback_pov")).resolve("motion_0.bin");
+        try (var out = new DataOutputStream(Files.newOutputStream(file))) {
+            out.writeInt(0x504F4D01);
+            out.writeByte(2); out.writeDouble(2);
+            out.writeFloat(.2f); out.writeFloat(.4f); out.writeByte(0);
+            out.writeShort(1280); out.writeShort(720);
+        }
+        var legacy = new Motion.Reader(root).at(2, false);
+        assertNotNull(legacy.pointer());
+        assertNull(legacy.mainHand());
+        assertNull(legacy.offHand());
+    }
+
     @Test void invalidCursorAndMotionAreRejected() throws IOException {
         Path dir = Files.createDirectories(root.resolve("flashback_pov"));
         try (var out = new DataOutputStream(Files.newOutputStream(dir.resolve("cursor_1.bin")))) {
