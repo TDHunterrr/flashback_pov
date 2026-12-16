@@ -39,12 +39,13 @@ final class Playback {
     private boolean failed;
 
     final UUID owner;
-    Playback(ReplayServer server, UUID owner, boolean recorder) {
+    /** @param local the replay's own recorder; otherwise an extension supplies the clips */
+    Playback(ReplayServer server, UUID owner, boolean local) {
         this.server = server;
         this.owner = owner;
         var base = ((ServerAccess)server).pov$archive().getPath("/");
         try {
-            if (!recorder) {
+            if (!local) {
                 if (PovExtension.instance==null) { ranges=RecordingRanges.NONE; return; }
                 clips.addAll(PovExtension.instance.sources(base,owner));
                 if (clips.isEmpty()) { ranges=RecordingRanges.NONE; return; }
@@ -116,7 +117,10 @@ final class Playback {
             var window = mc.getWindow();
             UiRect rect = UiRect.fit(width, height, (float)(window.getWidth() / window.getGuiScale()),
                     (float)(window.getHeight() / window.getGuiScale()));
-            // Do not expose a moving replay in the margins of a frozen, fitted screen.
+            // Menus record only the UI. The replay's own world shows through, blurred as it was live.
+            if (reader.blur() > 0) UiBlit.blurWorld(reader.blur());
+            // 0.6.5 to 0.6.7 stored paused menus as whole game images. Do not expose a
+            // moving replay in the margins of such a frozen, fitted screen.
             if (rect.x() >= 0.5f || rect.y() >= 0.5f) {
                 if (opacityRevision != reader.revision()) {
                     opaque = UiRect.opaque(reader.pixels());
@@ -127,7 +131,7 @@ final class Playback {
                     graphics.flush();
                 }
             }
-            PovRenderer.blitLayer(texture, rect, reader.pixels(), width);
+            UiBlit.blitLayer(texture, rect, reader.pixels(), width);
             if (FlashbackPov.settings.cursor) {
                 var pointer = frame == null ? null : frame.pointer();
                 var legacy = reader.cursor(time);
@@ -200,7 +204,7 @@ final class Playback {
             return;
         }
         float scale = Math.min(rect.width() / pointer.width(), rect.height() / pointer.height());
-        PovRenderer.blit(cursorTexture, rect.mapX(pointer.position().x()) - shape.hotX()*scale,
+        UiBlit.blit(cursorTexture, rect.mapX(pointer.position().x()) - shape.hotX()*scale,
                 rect.mapY(pointer.position().y()) - shape.hotY()*scale, shape.width()*scale, shape.height()*scale, true);
     }
 

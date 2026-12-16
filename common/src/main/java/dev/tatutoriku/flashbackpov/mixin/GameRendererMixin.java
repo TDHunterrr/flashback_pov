@@ -3,6 +3,7 @@ package dev.tatutoriku.flashbackpov.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.tatutoriku.flashbackpov.PovCapture;
 import dev.tatutoriku.flashbackpov.PovRenderer;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
@@ -42,7 +43,7 @@ abstract class GameRendererMixin {
     @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lorg/joml/Matrix4f;mul(Lorg/joml/Matrix4fc;)Lorg/joml/Matrix4f;", remap = false), index = 0)
     private Matrix4fc pov$captureBob(Matrix4fc transform) {
-        if (PovRenderer.wantsCamera()) {
+        if (PovCapture.wantsCamera()) {
             // Iris moves bobbing to the model-view pass. In that case the projection input is identity.
             if ((transform.properties() & org.joml.Matrix4fc.PROPERTY_IDENTITY) != 0 || transform.equals(new org.joml.Matrix4f(), 0f)) {
                 var mc = Minecraft.getInstance();
@@ -50,9 +51,9 @@ abstract class GameRendererMixin {
                 float partial = mc.gameRenderer.getMainCamera().getPartialTickTime();
                 bobHurt(stack, partial);
                 if (mc.options.bobView().get()) bobView(stack, partial);
-                PovRenderer.recordView(stack.last().pose());
+                PovCapture.recordView(stack.last().pose());
             } else {
-                PovRenderer.recordView(transform);
+                PovCapture.recordView(transform);
             }
         }
         return transform;
@@ -77,12 +78,12 @@ abstract class GameRendererMixin {
             target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V"))
     private void pov$begin(Gui gui, GuiGraphics graphics, DeltaTracker timer, Operation<Void> original) {
         if (!PovRenderer.begin(graphics)) original.call(gui, graphics, timer);
-        PovRenderer.afterHud(graphics);
+        PovCapture.afterHud(graphics);
     }
 
     @WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;flush()V"))
     private void pov$finish(GuiGraphics graphics, Operation<Void> original) {
         original.call(graphics);
-        PovRenderer.finish();
+        PovCapture.finish();
     }
 }

@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.Properties;
 
-final class PovSettings {
+final class PovSettings implements Cloneable {
     static final int MIN_FPS = 20, MAX_FPS = 120, DEFAULT_FPS = 60;
     enum Start { MANUAL, AUTO, OFF }
     Start start = Start.MANUAL;
@@ -59,20 +59,10 @@ final class PovSettings {
         return Boolean.parseBoolean(props.getProperty(key, Boolean.toString(fallback)).trim());
     }
 
+    // Every field is a primitive or an enum, so a shallow copy is complete when fields are added.
     PovSettings copy() {
-        var copy = new PovSettings();
-        copy.start = start;
-        copy.screens = screens;
-        copy.pausedMenus = pausedMenus;
-        copy.cursor = cursor;
-        copy.camera = camera;
-        copy.keepPause = keepPause;
-        copy.playback = playback;
-        copy.interpolateLook = interpolateLook;
-        copy.uiFps = uiFps;
-        copy.motionFps=motionFps;
-        copy.quality=quality;
-        return copy;
+        try { return (PovSettings)clone(); }
+        catch (CloneNotSupportedException e) { throw new AssertionError(e); }
     }
 
     void save(Path file) throws IOException {

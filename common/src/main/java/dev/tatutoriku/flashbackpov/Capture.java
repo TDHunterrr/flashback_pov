@@ -33,7 +33,8 @@ final class Capture {
     private boolean nativeCursor = Platform.isWindows();
     private volatile boolean motionFailed;
     private TextureTarget reduced, menu;
-    private boolean drawingMenu, saveUi, frozen;
+    private boolean drawingMenu, saveUi;
+    private float blur;
     private ScreenSizes.Size screen;
     private double time, nextUi = -1, nextMotion = -1;
     private boolean inSegment;
@@ -48,24 +49,6 @@ final class Capture {
         layer = new TextureTarget(w, h, true, Minecraft.ON_OSX);
         layer.setClearColor(0, 0, 0, 0);
     }
-
-    // Before vanilla draws the HUD, keep a single copy of the paused world on the GPU.
-    // Reusing the idle HUD target also stops render-time animations such as dropped items.
-    void pauseWorld(RenderTarget main) {
-        if (layer.width != main.width || layer.height != main.height) {
-            layer.resize(main.width, main.height, Minecraft.ON_OSX);
-            frozen = false;
-        }
-        drawingMenu = false;
-        try {
-            copyColor(frozen ? layer : main, frozen ? main : layer, GL_NEAREST);
-            frozen = true;
-        } finally {
-            main.bindWrite(true);
-        }
-    }
-
-    void resumeWorld() { frozen = false; }
 
     private static void copyColor(RenderTarget src, RenderTarget dest, int filter) {
         boolean scissor = glIsEnabled(GL_SCISSOR_TEST);
@@ -83,6 +66,7 @@ final class Capture {
 
     void begin(int w, int h) {
         drawingMenu = false;
+        blur = 0;
         if (layer.width != w || layer.height != h) layer.resize(w, h, Minecraft.ON_OSX);
         layer.clear(Minecraft.ON_OSX);
         layer.bindWrite(true);
@@ -91,7 +75,9 @@ final class Capture {
     // Keep the HUD intact for the replay while the game blurs a copy on the main target.
     TextureTarget activeLayer() { return drawingMenu ? menu : layer; }
 
-    void beginMenu() {
+    /** The game just blurred the world behind a menu by {@code radius} framebuffer pixels. */
+    void beginMenu(int radius) {
+        blur = Math.min(Track.MAX_BLUR, (float)radius / layer.height);
         if (menu == null) {
             menu = new TextureTarget(layer.width, layer.height, true, Minecraft.ON_OSX);
             menu.setClearColor(0, 0, 0, 0);
@@ -105,7 +91,7 @@ final class Capture {
     void mergeMenu() {
         if (!drawingMenu) return;
         layer.bindWrite(true);
-        PovRenderer.composite(menu.getColorTextureId());
+        UiBlit.composite(menu.getColorTextureId());
     }
 
     private int shapeId(Minecraft mc) {
@@ -153,7 +139,6 @@ final class Capture {
     }
 
     void stopSegment() {
-        resumeWorld();
         if (!inSegment) return;
         endTick(true); // Drain GPU reads and motion samples before writing the stop marker.
         previousEnd = Math.max(Math.nextUp(time), now(Minecraft.getInstance()));
@@ -239,11 +224,12 @@ final class Capture {
         return !readback.full();
     }
 
-    void sample(RenderTarget source, boolean opaque) {
+    void sample() {
         if (!saveUi) return;
-        if (!opaque) mergeMenu();
+        mergeMenu();
         nextUi = deadline(time, nextUi, 20.0 / FlashbackPov.settings.uiFps);
 
+        RenderTarget source = layer;
         int w = source.width, h = source.height;
         double ratio = FlashbackPov.settings.quality.scale(w,h);
         if (ratio < 1) {
@@ -257,17 +243,14 @@ final class Capture {
         }
         glBindFramebuffer(GL_READ_FRAMEBUFFER, source.frameBufferId);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
-        readback.issue(time, w, h, opaque);
+        readback.issue(time, w, h, blur);
     }
 
-    void submit(double time, int width, int height, byte[] pixels, boolean opaque, Runnable recycle) {
+    void submit(double time, int width, int height, byte[] pixels, float blur, Runnable recycle) {
         // Flashback drains this queue before exporting or discarding a recording.
         recorder.submitCustomTask(ignored -> {
             try {
-                // The game framebuffer's alpha is undefined for compositing. A paused
-                // frame must cover the independently animated replay world completely.
-                if (opaque) for (int i = 3; i < pixels.length; i += 4) pixels[i] = (byte)255;
-                if (!failed) writer.append(time, width, height, pixels, null);
+                if (!failed) writer.append(time, width, height, pixels, null, blur);
             } catch (IOException | RuntimeException e) {
                 failed = true;
                 FlashbackPov.LOG.error("Stopping POV capture for this recording", e);

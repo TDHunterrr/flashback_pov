@@ -2,7 +2,7 @@ package dev.tatutoriku.flashbackpov.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import dev.tatutoriku.flashbackpov.PovRenderer;
+import dev.tatutoriku.flashbackpov.PovCapture;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -10,6 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 abstract class ScreenMixin {
     @WrapMethod(method = "renderBlurredBackground")
     private void pov$blur(float partialTick, Operation<Void> original) {
-        PovRenderer.blurMenu(() -> original.call(partialTick));
+        PovCapture.blurMenu(() -> original.call(partialTick));
     }
 }

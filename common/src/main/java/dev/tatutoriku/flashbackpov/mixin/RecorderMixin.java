@@ -2,7 +2,7 @@ package dev.tatutoriku.flashbackpov.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.moulberry.flashback.record.Recorder;
-import dev.tatutoriku.flashbackpov.PovRenderer;
+import dev.tatutoriku.flashbackpov.PovCapture;
 import dev.tatutoriku.flashbackpov.PovRecording;
 import dev.tatutoriku.flashbackpov.WorldClock;
 import org.spongepowered.asm.mixin.Unique;
@@ -33,7 +33,7 @@ abstract class RecorderMixin implements PovRecording {
     @Inject(method = "endTick", at = @At("HEAD"))
     private void pov$flush(boolean close, CallbackInfo ci) {
         pov$beforeTick = ((RecorderAccess)this).pov$tick();
-        PovRenderer.endTick((Recorder)(Object)this, close);
+        PovCapture.endTick((Recorder)(Object)this, close);
         if (close) pov$enabled = false;
     }
 
@@ -53,6 +53,6 @@ abstract class RecorderMixin implements PovRecording {
     @Inject(method = "finish", at = @At("HEAD"))
     private void pov$release(CallbackInfoReturnable<Path> cir) {
         pov$enabled = false;
-        PovRenderer.release((Recorder)(Object)this);
+        PovCapture.release((Recorder)(Object)this);
     }
 }

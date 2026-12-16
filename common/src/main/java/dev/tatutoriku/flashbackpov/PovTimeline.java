@@ -9,6 +9,14 @@ import java.util.List;
 import java.util.UUID;
 
 public final class PovTimeline {
+    /** The replay time being rendered: the export clock while exporting, else the editor's partial tick. */
+    static double replayTime(com.moulberry.flashback.playback.ReplayServer server) {
+        return com.moulberry.flashback.Flashback.isExporting()
+                ? com.moulberry.flashback.Flashback.EXPORT_JOB.getSettings().startTick()
+                        + com.moulberry.flashback.Flashback.EXPORT_JOB.getCurrentTickDouble()
+                : server.getPartialReplayTick();
+    }
+
     public static int firstActive(EditorState state, int start, int end) {
         if (state==null || !FlashbackPov.settings.playback) return -1;
         long stamp=state.acquireRead();

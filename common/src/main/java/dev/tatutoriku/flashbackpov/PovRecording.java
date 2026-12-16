@@ -32,7 +32,7 @@ public interface PovRecording {
 
     static void set(Recorder recorder, boolean enabled) {
         if (recorder == null || enabled == active(recorder)) return;
-        if (!enabled) PovRenderer.stopSegment(recorder);
+        if (!enabled) PovCapture.stopSegment(recorder);
         ((PovRecording)recorder).pov$setEnabled(enabled);
     }
 }

@@ -9,8 +9,12 @@ import java.util.zip.*;
 public final class Track {
     public static final int MAX_PIXELS = 2560 * 1440;
     static final int SEGMENT = 40;
-    private static final int LEGACY = 0x504F5601;
-    private static final int MAGIC = 0x504F5602;
+    private static final int V1 = 0x504F5601; // byte offsets
+    private static final int V2 = 0x504F5602; // double offsets, cursor flag
+    private static final int MAGIC = 0x504F5603; // flag byte: cursor and backdrop blur
+    private static final int CURSOR = 1, BLUR = 2;
+    /** Largest stored blur radius, as a fraction of the frame height. Vanilla allows 10 px. */
+    public static final float MAX_BLUR = 0.25f;
     private static final int BLOCK = 128; // 32 RGBA pixels
     static final String DIRECTORY = "flashback_pov";
 
@@ -55,6 +59,7 @@ public final class Track {
         private int width, height;
         private byte[] previous;
         private Cursor lastCursor;
+        private float lastBlur;
         private boolean resumed;
 
         public Writer(Path root) {
@@ -65,14 +70,23 @@ public final class Track {
         public void beginRange() { resumed = lastTick >= 0; }
 
         public void append(double tick, int w, int h, byte[] pixels, Cursor cursor) throws IOException {
-            if (!Double.isFinite(tick) || tick < 0 || tick <= lastTick || size(w, h) != pixels.length)
+            append(tick, w, h, pixels, cursor, 0);
+        }
+
+        /**
+         * @param blur radius of the menu blur applied to the world behind this UI, as a fraction of the
+         *             frame height. Playback blurs its own world by the same amount. Zero for none.
+         */
+        public void append(double tick, int w, int h, byte[] pixels, Cursor cursor, float blur) throws IOException {
+            if (!Double.isFinite(tick) || tick < 0 || tick <= lastTick || size(w, h) != pixels.length
+                    || !(blur >= 0 && blur <= MAX_BLUR))
                 throw new IOException("Invalid POV sample");
             // Flashback takes its initial snapshot before the first rendered tick.
-            if (lastTick == -1 && tick > 0 && tick <= 2) append(0, w, h, pixels, cursor);
+            if (lastTick == -1 && tick > 0 && tick <= 2) append(0, w, h, pixels, cursor, blur);
             // Slow frames can straddle a segment boundary. Seed it with the last displayed UI.
             int boundary = (int)tick / SEGMENT * SEGMENT;
             if (!resumed && lastTick >= 0 && lastTick < boundary && tick > boundary) {
-                append(boundary, width, height, previous, lastCursor);
+                append(boundary, width, height, previous, lastCursor, lastBlur);
             }
             resumed = false;
             boolean first = lastTick < boundary;
@@ -84,7 +98,7 @@ public final class Track {
             }
             boolean changed = !Arrays.equals(pixels, previous);
             // A seek holds the previous UI until the next delta. Keep segment seeds and legacy cursor events.
-            if (!changed && !reset && cursor == null && lastCursor == null) {
+            if (!changed && !reset && cursor == null && lastCursor == null && blur == lastBlur) {
                 lastTick = tick;
                 return;
             }
@@ -113,20 +127,22 @@ public final class Track {
                 out.writeDouble(tick - boundary);
                 out.writeShort(w);
                 out.writeShort(h);
-                out.writeBoolean(cursor != null);
+                out.writeByte((cursor != null ? CURSOR : 0) | (blur > 0 ? BLUR : 0));
                 if (cursor != null) {
                     out.writeFloat(cursor.x);
                     out.writeFloat(cursor.y);
                 }
+                if (blur > 0) out.writeFloat(blur);
                 out.writeInt(delta.size());
                 delta.writeTo(out);
             }
             lastTick = tick;
             lastCursor = cursor;
+            lastBlur = blur;
         }
     }
 
-    private record Header(double tick, int width, int height, Cursor cursor, int length) {}
+    private record Header(double tick, int width, int height, Cursor cursor, float blur, int length) {}
 
     /** A single forward decoder with one header of lookahead for sub-tick cursor interpolation. */
     public static final class Reader implements Closeable {
@@ -136,7 +152,7 @@ public final class Track {
         private Header current, next, following;
         private byte[] pixels;
         private long revision;
-        private boolean legacy;
+        private int version;
         private int decoded;
         private int firstDirty, lastDirty;
         private boolean hasData;
@@ -156,11 +172,10 @@ public final class Track {
                 Path path = file(root, segment);
                 if (!Files.exists(path)) return false;
                 in = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)));
-                int magic = in.readInt();
-                if (magic != MAGIC && magic != LEGACY) throw new IOException("Unknown POV format");
-                legacy = magic == LEGACY;
+                version = in.readInt();
+                if (!known(version)) throw new IOException("Unknown POV format");
                 decoded = 0;
-                next = readHeader(in, segment, legacy);
+                next = readHeader(in, segment, version);
             }
             while (next != null && next.tick <= time) {
                 if (++decoded > 512) throw new IOException("Excessive POV samples in segment");
@@ -177,13 +192,13 @@ public final class Track {
                     hasData = true;
                     revision++;
                 }
-                next = readHeader(in, segment, legacy);
+                next = readHeader(in, segment, version);
                 if (next == null && current.cursor != null) {
                     Path path = file(root, segment + 1);
                     if (Files.exists(path)) {
                         try (var ahead = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
                             int magic = ahead.readInt();
-                            if (magic == MAGIC || magic == LEGACY) following = readHeader(ahead, segment + 1, magic == LEGACY);
+                            if (known(magic)) following = readHeader(ahead, segment + 1, magic);
                         }
                     }
                 }
@@ -191,24 +206,33 @@ public final class Track {
             return current != null;
         }
 
-        private Header readHeader(DataInputStream in, int segment, boolean legacy) throws IOException {
+        private static boolean known(int magic) { return magic == MAGIC || magic == V2 || magic == V1; }
+
+        private Header readHeader(DataInputStream in, int segment, int version) throws IOException {
             in.mark(1);
             if (in.read() == -1) return null;
             in.reset();
-            double offset = legacy ? in.readUnsignedByte() : in.readDouble();
+            double offset = version == V1 ? in.readUnsignedByte() : in.readDouble();
             double tick = (double)segment * SEGMENT + offset;
             if (!(offset >= 0 && offset < SEGMENT) || (current != null && tick <= current.tick))
                 throw new IOException("Invalid POV time");
             int w = in.readUnsignedShort(), h = in.readUnsignedShort();
             int bytes = size(w, h);
+            int flags = version == MAGIC ? in.readUnsignedByte() : in.readBoolean() ? CURSOR : 0;
+            if ((flags & ~(CURSOR | BLUR)) != 0) throw new IOException("Invalid POV flags");
             Cursor cursor = null;
-            if (in.readBoolean()) {
+            if ((flags & CURSOR) != 0) {
                 cursor = Cursor.at(in.readFloat(), in.readFloat(), 1, 1);
                 if (cursor == null) throw new IOException("Invalid POV coordinates");
             }
+            float blur = 0;
+            if ((flags & BLUR) != 0) {
+                blur = in.readFloat();
+                if (!(blur > 0 && blur <= MAX_BLUR)) throw new IOException("Invalid POV blur");
+            }
             int length = in.readInt();
             if (length < 0 || length > bytes * 2 + 64) throw new IOException("Invalid POV frame length");
-            return new Header(tick, w, h, cursor, length);
+            return new Header(tick, w, h, cursor, blur, length);
         }
 
         private void applyDelta() throws IOException {
@@ -234,6 +258,8 @@ public final class Track {
             return current.cursor.lerp(target.cursor, (float)Math.clamp((time - current.tick) / (target.tick - current.tick), 0, 1));
         }
 
+        /** Blur radius behind the current UI, as a fraction of the frame height. Zero for none. */
+        public float blur() { return current == null ? 0 : current.blur; }
         public int width() { return current.width; }
         public int height() { return current.height; }
         public byte[] pixels() { return pixels; }

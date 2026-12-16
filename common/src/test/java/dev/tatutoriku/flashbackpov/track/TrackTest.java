@@ -54,6 +54,52 @@ class TrackTest {
         }
     }
 
+    @Test void menuBlurIsStoredPerFrameAndSurvivesSeeking() throws IOException {
+        var writer = new Track.Writer(root);
+        byte[] hud = {0, 0, 0, 0, 12, 20, 7, (byte)255};
+        writer.append(38, 2, 1, hud, null);
+        // Opening a menu can blur the world before the UI itself changes.
+        writer.append(39, 2, 1, hud, null, .01f);
+        writer.append(40.5, 2, 1, hud, Track.Cursor.at(1, 1, 2, 2), .01f);
+        writer.append(42, 2, 1, hud, null);
+        try (var reader = new Track.Reader(root)) {
+            for (double t : new double[]{38, 39, 40, 40.9, 41.9, 42, 39.5, 38.5}) {
+                assertTrue(reader.seek(t));
+                assertEquals(t >= 39 && t < 42 ? .01f : 0f, reader.blur(), "at " + t);
+                assertArrayEquals(hud, reader.pixels());
+            }
+        }
+        assertThrows(IOException.class, () -> writer.append(43, 2, 1, hud, null, Track.MAX_BLUR * 2));
+        assertThrows(IOException.class, () -> writer.append(44, 2, 1, hud, null, Float.NaN));
+    }
+
+    @Test void readVersionTwoWithoutBlur() throws IOException {
+        Path file = Files.createDirectories(root.resolve("flashback_pov")).resolve("0.bin");
+        var delta = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(new java.util.zip.DeflaterOutputStream(delta))) {
+            out.writeInt(0);
+            out.write(new byte[]{1, 2, 3, 4});
+            out.writeInt(-1);
+        }
+        try (var out = new DataOutputStream(Files.newOutputStream(file))) {
+            out.writeInt(0x504F5602);
+            out.writeDouble(1.5);
+            out.writeShort(1);
+            out.writeShort(1);
+            out.writeBoolean(true);
+            out.writeFloat(.25f);
+            out.writeFloat(.75f);
+            out.writeInt(delta.size());
+            delta.writeTo(out);
+        }
+        try (var reader = new Track.Reader(root)) {
+            assertTrue(reader.seek(2));
+            assertArrayEquals(new byte[]{1, 2, 3, 4}, reader.pixels());
+            assertEquals(new Track.Cursor(.25f, .75f), reader.cursor(2));
+            assertEquals(0, reader.blur());
+        }
+    }
+
     @Test void visibleCursorInterpolatesWhileStaticImageStaysCached() throws IOException {
         var writer = new Track.Writer(root);
         byte[] pixels = {0, 1, 2, 3};

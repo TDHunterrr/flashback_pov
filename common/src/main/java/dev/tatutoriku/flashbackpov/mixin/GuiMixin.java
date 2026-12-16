@@ -1,5 +1,6 @@
 package dev.tatutoriku.flashbackpov.mixin;
 
+import dev.tatutoriku.flashbackpov.PovCapture;
 import dev.tatutoriku.flashbackpov.PovRenderer;
 import net.minecraft.client.gui.Gui;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +18,7 @@ abstract class GuiMixin {
     // The vignette multiplies the world colour. On transparent black it would turn the entire view opaque.
     @WrapMethod(method = "renderVignette")
     private void pov$world(GuiGraphics graphics, Entity entity, Operation<Void> original) {
-        PovRenderer.worldPass(() -> original.call(graphics, entity));
+        PovCapture.worldPass(() -> original.call(graphics, entity));
     }
 
     @Inject(method = "getCameraPlayer", at = @At("HEAD"), cancellable = true)

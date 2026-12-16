@@ -56,10 +56,7 @@ public final class WorldClock {
         }
         if (server == null || pauses == RecordingRanges.NONE) return;
         var level = Minecraft.getInstance().level;
-        double time = Flashback.isExporting()
-                ? Flashback.EXPORT_JOB.getSettings().startTick() + Flashback.EXPORT_JOB.getCurrentTickDouble()
-                : server.getPartialReplayTick();
-        held = level != null && pauses.endAt(time) >= 0 ? level.tickRateManager() : null;
+        held = level != null && pauses.endAt(PovTimeline.replayTime(server)) >= 0 ? level.tickRateManager() : null;
     }
 
     public static boolean holds(Object manager) { return manager == held; }
