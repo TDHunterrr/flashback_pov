@@ -10,11 +10,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.gui.GuiGraphics;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
 @Mixin(Gui.class)
 abstract class GuiMixin {
+    // Only the main sprite uses this path. Leave the attack indicator and debug axes alone.
+    @WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lnet/minecraft/resources/ResourceLocation;IIII)V"))
+    private void pov$crosshair(GuiGraphics graphics, ResourceLocation sprite,
+                               int x, int y, int w, int h, Operation<Void> original) {
+        PovCapture.crosshair(x, y, w, h, () -> original.call(graphics, sprite, x, y, w, h));
+    }
+
     // The vignette multiplies the world colour. On transparent black it would turn the entire view opaque.
     @WrapMethod(method = "renderVignette")
     private void pov$world(GuiGraphics graphics, Entity entity, Operation<Void> original) {

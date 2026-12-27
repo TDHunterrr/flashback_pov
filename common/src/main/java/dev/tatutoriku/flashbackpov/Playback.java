@@ -2,6 +2,7 @@ package dev.tatutoriku.flashbackpov;
 
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.moulberry.flashback.playback.ReplayServer;
 import dev.tatutoriku.flashbackpov.mixin.ServerAccess;
 import dev.tatutoriku.flashbackpov.track.Track;
@@ -16,6 +17,7 @@ import org.lwjgl.opengl.GL12;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import net.minecraft.resources.ResourceLocation;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -36,6 +38,8 @@ final class Playback {
     private boolean opaque;
     private int texture = -1, width, height;
     private ByteBuffer transfer;
+    private LegacyCrosshair legacyCrosshair;
+    private static final ResourceLocation RETICLE = ResourceLocation.withDefaultNamespace("hud/crosshair");
     private boolean failed;
 
     final UUID owner;
@@ -103,6 +107,10 @@ final class Playback {
         return FlashbackPov.settings.camera && frame != null ? frame.view() : null;
     }
 
+    Motion.Outline outline() {
+        return active && frame != null ? frame.outline() : null;
+    }
+
     Motion.Hand hand(boolean main) {
         if (!active || frame == null) return null;
         return main ? frame.mainHand() : frame.offHand();
@@ -131,6 +139,9 @@ final class Playback {
                     graphics.flush();
                 }
             }
+            var crosshair = reader.crosshair();
+            if (legacyCrosshair != null) crosshair = legacyCrosshair.bounds(width, height);
+            if (crosshair != null) drawCrosshair(graphics, rect, crosshair);
             UiBlit.blitLayer(texture, rect, reader.pixels(), width);
             if (FlashbackPov.settings.cursor) {
                 var pointer = frame == null ? null : frame.pointer();
@@ -147,6 +158,25 @@ final class Playback {
         }
     }
 
+    private static void drawCrosshair(GuiGraphics graphics, UiRect r, Track.Crosshair crosshair) {
+        var pose = graphics.pose();
+        pose.pushPose();
+        RenderSystem.enableBlend();
+        try {
+            pose.translate(r.mapX(crosshair.x()), r.mapY(crosshair.y()), 0);
+            pose.scale(r.width()*crosshair.width()/15, r.height()*crosshair.height()/15, 1);
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR, GlStateManager.SourceFactor.ONE,
+                    GlStateManager.DestFactor.ZERO);
+            graphics.blitSprite(RETICLE, 0, 0, 15, 15);
+            graphics.flush();
+        } finally {
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            pose.popPose();
+        }
+    }
+
     private void upload() {
         if (texture == -1) texture = TextureUtil.generateTextureId();
         if (width != reader.width() || height != reader.height()) {
@@ -157,10 +187,24 @@ final class Playback {
         }
         RenderSystem.bindTexture(texture);
         byte[] pixels = reader.pixels();
-        int first = reader.firstRow(), rows = reader.endRow() - first;
+        int first = reader.firstRow(), end = reader.endRow();
+        var next = reader.legacyCrosshair() ? LegacyCrosshair.find(pixels, width, height) : null;
+        if (!java.util.Objects.equals(next, legacyCrosshair)) {
+            if (legacyCrosshair != null && legacyCrosshair.end() <= height) {
+                first = Math.min(first, legacyCrosshair.bottom());
+                end = Math.max(end, legacyCrosshair.end());
+            }
+            if (next != null) {
+                first = Math.min(first, next.bottom());
+                end = Math.max(end, next.end());
+            }
+            legacyCrosshair = next;
+        }
+        int rows = end - first;
         if (rows <= 0) return;
         if (transfer == null || transfer.capacity() < pixels.length) transfer = ByteBuffer.allocateDirect(pixels.length);
         transfer.clear().put(pixels, first * width * 4, rows * width * 4).flip();
+        if (legacyCrosshair != null) legacyCrosshair.erase(transfer, width, first, end);
         unpack();
         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, first, width, rows, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, transfer);
         uploaded = reader.revision();
