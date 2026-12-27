@@ -85,6 +85,9 @@ class TrackTest {
         try (var out = new ZipOutputStream(Files.newOutputStream(zip))) {
             Track.include(root, out);
         }
+        try (var zf = new java.util.zip.ZipFile(zip.toFile())) {
+            assertEquals(java.util.zip.ZipEntry.STORED, zf.getEntry("flashback_pov/0.bin").getMethod());
+        }
         try (var fs = FileSystems.newFileSystem(zip); var reader = new Track.Reader(fs.getPath("/"))) {
             for (int tick : new int[]{0, 1, 13, 39, 40, 41, 52, 53, 54, 130, 121, 40, 42, 38, 0}) {
                 assertTrue(reader.seek(tick + 0.9));

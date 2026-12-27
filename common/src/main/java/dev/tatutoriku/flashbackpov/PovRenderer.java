@@ -172,6 +172,7 @@ public final class PovRenderer {
 
     public static void close() {
         PovCapture.close();
+        PovExport.flush();
         closePlayback();
         target = null;
         view = null;

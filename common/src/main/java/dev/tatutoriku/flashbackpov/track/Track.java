@@ -35,14 +35,48 @@ public final class Track {
         return root.resolve(DIRECTORY).resolve(segment + ".bin");
     }
 
+    private static final int COPY_BUFFER = 64 * 1024;
+
+    private static boolean isSegmentFile(String name) {
+        if (!name.endsWith(".bin") || name.length() <= 4) return false;
+        for (int i = 0; i < name.length() - 4; i++) {
+            char c = name.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
     public static void include(Path root, ZipOutputStream archive) throws IOException {
         Path dir = root.resolve(DIRECTORY);
         if (!Files.isDirectory(dir)) return;
+        byte[] buffer = new byte[COPY_BUFFER];
+        CRC32 crc = new CRC32();
         try (var files = Files.newDirectoryStream(dir, "*.bin")) {
             for (Path path : files) {
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue;
-                archive.putNextEntry(new ZipEntry(DIRECTORY + "/" + path.getFileName()));
-                Files.copy(path, archive);
+                String name = path.getFileName().toString();
+                ZipEntry entry = new ZipEntry(DIRECTORY + "/" + name);
+                if (isSegmentFile(name)) {
+                    // Segment files are already Deflater-compressed; avoid wasting CPU re-deflating them.
+                    long size = 0;
+                    crc.reset();
+                    try (InputStream in = Files.newInputStream(path)) {
+                        for (int read; (read = in.read(buffer)) != -1; ) {
+                            crc.update(buffer, 0, read);
+                            size += read;
+                        }
+                    }
+                    entry.setMethod(ZipEntry.STORED);
+                    entry.setSize(size);
+                    entry.setCompressedSize(size);
+                    entry.setCrc(crc.getValue());
+                }
+                archive.putNextEntry(entry);
+                try (InputStream in = Files.newInputStream(path)) {
+                    for (int read; (read = in.read(buffer)) != -1; ) {
+                        archive.write(buffer, 0, read);
+                    }
+                }
                 archive.closeEntry();
             }
         }
