@@ -4,7 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "RecorderAccess", "SaverAccess", "GameRendererAccess", "ServerAccess", "ReplaySoundMixin", "ReplayExporterMixin", "WorldTickMixin", "WorldTimerMixin", "StartExportWindowMixin", "ButtonMixin", "GuiGraphicsAccess", "GuiRendererAccess", "GuiRendererMixin",
-    "KeyframeAdapterMixin", "MinecraftMixin", "PlaybackFpsMixin", "PlayerMixin", "TimerAccess", "OptionsMixin", "FlashbackMixin", "IrisHandMixin", "HandProgressMixin",
+    "KeyframeAdapterMixin", "MinecraftMixin", "MouseHandlerMixin", "EditorMouseMixin", "PlaybackFpsMixin", "PlayerMixin", "TimerAccess", "OptionsMixin", "FlashbackMixin", "IrisHandMixin", "HandProgressMixin",
     "GameRendererMixin", "LevelExtractorMixin", "GuiMixin", "HudMixin", "CameraMixin", "RecorderMixin"
   ],
   "injectors": { "defaultRequire": 1 }
