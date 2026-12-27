@@ -1,18 +1,19 @@
 package dev.tatutoriku.flashbackpov;
 
-import com.mojang.blaze3d.platform.TextureUtil;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.moulberry.flashback.playback.ReplayServer;
-import dev.tatutoriku.flashbackpov.mixin.ServerAccess;
-import dev.tatutoriku.flashbackpov.track.Track;
-import dev.tatutoriku.flashbackpov.track.Motion;
-import dev.tatutoriku.flashbackpov.track.CursorShape;
-import dev.tatutoriku.flashbackpov.track.RecordingRanges;
 import com.sun.jna.Platform;
+import dev.tatutoriku.flashbackpov.mixin.ServerAccess;
+import dev.tatutoriku.flashbackpov.track.CursorShape;
+import dev.tatutoriku.flashbackpov.track.Motion;
+import dev.tatutoriku.flashbackpov.track.RecordingRanges;
+import dev.tatutoriku.flashbackpov.track.Track;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -29,13 +30,16 @@ final class Playback {
     private Motion.Frame frame;
     private double time;
     private boolean active, motionFailed;
-    private int cursorTexture = -1, cursorId = -1;
+    private TextureTarget texture, cursorTexture;
+    private int cursorId = -1;
     private CursorShape shape;
     private long uploaded = -1;
     private long opacityRevision = -1;
     private boolean opaque;
-    private int texture = -1, width, height;
+    private int width, height;
     private ByteBuffer transfer;
+    private LegacyCrosshair legacyCrosshair;
+    private static final Identifier RETICLE = Identifier.withDefaultNamespace("hud/crosshair");
     private boolean failed;
 
     final UUID owner;
@@ -43,17 +47,16 @@ final class Playback {
     Playback(ReplayServer server, UUID owner, boolean local) {
         this.server = server;
         this.owner = owner;
-        var base = ((ServerAccess)server).pov$archive().getPath("/");
+        var base = ((ServerAccess) server).pov$archive().getPath("/");
         try {
             if (!local) {
-                if (PovExtension.instance==null) { ranges=RecordingRanges.NONE; return; }
-                clips.addAll(PovExtension.instance.sources(base,owner));
-                if (clips.isEmpty()) { ranges=RecordingRanges.NONE; return; }
-                base=clips.getFirst().root();
+                if (PovExtension.instance == null) { ranges = RecordingRanges.NONE; return; }
+                clips.addAll(PovExtension.instance.sources(base, owner));
+                if (clips.isEmpty()) { ranges = RecordingRanges.NONE; return; }
+                base = clips.getFirst().root();
             }
             open(base);
-        }
-        catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             ranges = RecordingRanges.NONE;
             FlashbackPov.LOG.warn("Invalid POV intervals, using Flashback playback", e);
         }
@@ -61,7 +64,7 @@ final class Playback {
 
     private void open(Path path) throws IOException {
         var intervals = RecordingRanges.load(path);
-        if (reader!=null) close();
+        if (reader != null) close();
         root = path;
         ranges = intervals;
         reader = new Track.Reader(root);
@@ -75,19 +78,19 @@ final class Playback {
 
     Motion.View prepare(double time) {
         if (!clips.isEmpty()) {
-            double hostTime=time;
-            time=-1;
-            for (var clip:clips) {
-                double local=clip.time().applyAsDouble(hostTime);
-                if (local<0) continue;
+            double hostTime = time;
+            time = -1;
+            for (var clip : clips) {
+                double local = clip.time().applyAsDouble(hostTime);
+                if (local < 0) continue;
                 try {
                     if (!clip.root().equals(root)) open(clip.root());
-                    time=local;
-                } catch (IOException e) { FlashbackPov.LOG.warn("Invalid POV clip",e); }
+                    time = local;
+                } catch (IOException e) { FlashbackPov.LOG.warn("Invalid POV clip", e); }
                 break;
             }
         }
-        time=ranges.playbackTime(time);
+        time = ranges.playbackTime(time);
         this.time = time;
         frame = null;
         double end = ranges.endAt(time);
@@ -103,22 +106,29 @@ final class Playback {
         return FlashbackPov.settings.camera && frame != null ? frame.view() : null;
     }
 
+    Motion.Outline outline() {
+        return active && frame != null ? frame.outline() : null;
+    }
+
+    Motion.Sway sway() {
+        return active && frame != null ? frame.sway() : null;
+    }
+
     Motion.Hand hand(boolean main) {
         if (!active || frame == null) return null;
         return main ? frame.mainHand() : frame.offHand();
     }
 
-    boolean draw(Minecraft mc, GuiGraphics graphics) {
-        if (!active || failed || reader==null || mc.options.hideGui) return false;
+    boolean draw(Minecraft mc, GuiGraphicsExtractor graphics) {
+        if (!active || failed || reader == null || mc.gui.hud.isHidden()) return false;
         try {
             if (!reader.seek(time) || !reader.hasData()) return false;
             if (uploaded != reader.revision()) upload();
-            graphics.flush();
             var window = mc.getWindow();
-            UiRect rect = UiRect.fit(width, height, (float)(window.getWidth() / window.getGuiScale()),
-                    (float)(window.getHeight() / window.getGuiScale()));
+            UiRect rect = UiRect.fit(width, height, (float) window.getWidth() / window.getGuiScale(),
+                    (float) window.getHeight() / window.getGuiScale());
             // Menus record only the UI. The replay's own world shows through, blurred as it was live.
-            if (reader.blur() > 0) UiBlit.blurWorld(reader.blur());
+            if (reader.blur() > 0) PovCapture.scheduleBlur(reader.blur());
             // 0.6.5 to 0.6.7 stored paused menus as whole game images. Do not expose a
             // moving replay in the margins of such a frozen, fitted screen.
             if (rect.x() >= 0.5f || rect.y() >= 0.5f) {
@@ -128,14 +138,18 @@ final class Playback {
                 }
                 if (opaque) {
                     graphics.fill(0, 0, window.getGuiScaledWidth(), window.getGuiScaledHeight(), 0xff000000);
-                    graphics.flush();
                 }
             }
+            var crosshair = reader.crosshair();
+            if (legacyCrosshair != null) crosshair = legacyCrosshair.bounds(width, height);
+            if (crosshair != null) drawCrosshair(graphics, rect, crosshair);
             UiBlit.blitLayer(texture, rect, reader.pixels(), width);
             if (FlashbackPov.settings.cursor) {
                 var pointer = frame == null ? null : frame.pointer();
                 var legacy = reader.cursor(time);
-                if (pointer == null && legacy != null) pointer = new Motion.Pointer(legacy, 0, reader.width(), reader.height());
+                if (pointer == null && legacy != null) {
+                    pointer = new Motion.Pointer(legacy, 0, reader.width(), reader.height());
+                }
                 if (pointer != null) drawPointer(graphics, pointer, rect);
             }
             return true;
@@ -147,39 +161,53 @@ final class Playback {
         }
     }
 
+    private static void drawCrosshair(GuiGraphicsExtractor graphics, UiRect r, Track.Crosshair crosshair) {
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(r.mapX(crosshair.x()), r.mapY(crosshair.y()));
+            pose.scale(r.width() * crosshair.width() / 15, r.height() * crosshair.height() / 15);
+            graphics.blitSprite(RenderPipelines.CROSSHAIR, RETICLE, 0, 0, 15, 15);
+        } finally {
+            pose.popMatrix();
+        }
+    }
+
     private void upload() {
-        if (texture == -1) texture = TextureUtil.generateTextureId();
         if (width != reader.width() || height != reader.height()) {
             width = reader.width();
             height = reader.height();
-            TextureUtil.prepareImage(texture, width, height);
-            clampTexture(texture);
+            if (texture == null) {
+                texture = new TextureTarget("Recorded HUD", width, height, GpuFormat.RGBA8_UNORM, null);
+            } else {
+                texture.resize(width, height);
+            }
         }
-        RenderSystem.bindTexture(texture);
         byte[] pixels = reader.pixels();
-        int first = reader.firstRow(), rows = reader.endRow() - first;
+        int first = reader.firstRow(), end = reader.endRow();
+        var next = reader.legacyCrosshair() ? LegacyCrosshair.find(pixels, width, height) : null;
+        if (!java.util.Objects.equals(next, legacyCrosshair)) {
+            if (legacyCrosshair != null && legacyCrosshair.end() <= height) {
+                first = Math.min(first, legacyCrosshair.bottom());
+                end = Math.max(end, legacyCrosshair.end());
+            }
+            if (next != null) {
+                first = Math.min(first, next.bottom());
+                end = Math.max(end, next.end());
+            }
+            legacyCrosshair = next;
+        }
+        int rows = end - first;
         if (rows <= 0) return;
         if (transfer == null || transfer.capacity() < pixels.length) transfer = ByteBuffer.allocateDirect(pixels.length);
         transfer.clear().put(pixels, first * width * 4, rows * width * 4).flip();
-        unpack();
-        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, first, width, rows, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, transfer);
+        if (legacyCrosshair != null) legacyCrosshair.erase(transfer, width, first, end);
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.getColorTexture(),
+                transfer, 0, 0, 0, first, width, rows);
         uploaded = reader.revision();
     }
 
-    private static void unpack() {
-        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-    }
-
-    // Avoid repeating the left edge of the cursor at the right edge on fractional positions.
-    private static void clampTexture(int id) {
-        RenderSystem.bindTexture(id);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-    }
-
-    private void drawPointer(GuiGraphics graphics, Motion.Pointer pointer, UiRect rect) {
+    private void drawPointer(GuiGraphicsExtractor graphics, Motion.Pointer pointer, UiRect rect) {
         if (pointer.shape() != cursorId) {
             cursorId = pointer.shape();
             shape = null;
@@ -190,13 +218,15 @@ final class Playback {
                 FlashbackPov.LOG.warn("Cursor shape unavailable", e);
             }
             if (shape != null) {
-                if (cursorTexture == -1) cursorTexture = TextureUtil.generateTextureId();
-                TextureUtil.prepareImage(cursorTexture, shape.width(), shape.height());
-                clampTexture(cursorTexture);
+                if (cursorTexture == null) {
+                    cursorTexture = new TextureTarget("POV cursor", shape.width(), shape.height(),
+                            GpuFormat.RGBA8_UNORM, null);
+                } else {
+                    cursorTexture.resize(shape.width(), shape.height());
+                }
                 ByteBuffer upload = ByteBuffer.allocateDirect(shape.rgba().length).put(shape.rgba()).flip();
-                unpack();
-                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, shape.width(), shape.height(),
-                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, upload);
+                RenderSystem.getDevice().createCommandEncoder().writeToTexture(cursorTexture.getColorTexture(),
+                        upload, 0, 0, 0, 0, shape.width(), shape.height());
             }
         }
         if (shape == null) {
@@ -204,8 +234,9 @@ final class Playback {
             return;
         }
         float scale = Math.min(rect.width() / pointer.width(), rect.height() / pointer.height());
-        UiBlit.blit(cursorTexture, rect.mapX(pointer.position().x()) - shape.hotX()*scale,
-                rect.mapY(pointer.position().y()) - shape.hotY()*scale, shape.width()*scale, shape.height()*scale, true);
+        UiBlit.blit(cursorTexture, rect.mapX(pointer.position().x()) - shape.hotX() * scale,
+                rect.mapY(pointer.position().y()) - shape.hotY() * scale,
+                shape.width() * scale, shape.height() * scale, true);
     }
 
     private static final String[] ARROW = {
@@ -213,30 +244,27 @@ final class Playback {
             "#.......#", "#....####", "#..#.#", "#.# #.#", "##  #.#", "     ##"
     };
 
-    private static void drawCursor(GuiGraphics graphics, Track.Cursor cursor, UiRect rect) {
+    private static void drawCursor(GuiGraphicsExtractor graphics, Track.Cursor cursor, UiRect rect) {
         var pose = graphics.pose();
-        pose.pushPose();
+        pose.pushMatrix();
         float unit = rect.height() / 360;
-        pose.translate(rect.mapX(cursor.x()), rect.mapY(cursor.y()), 100);
-        pose.scale(unit, unit, 1);
+        pose.translate(rect.mapX(cursor.x()), rect.mapY(cursor.y()));
+        pose.scale(unit, unit);
         for (int y = 0; y < ARROW.length; y++) {
             for (int x = 0; x < ARROW[y].length(); x++) {
                 char pixel = ARROW[y].charAt(x);
                 if (pixel != ' ') graphics.fill(x, y, x + 1, y + 1, pixel == '#' ? 0xFF151515 : 0xFFFFFFFF);
             }
         }
-        pose.popPose();
-        graphics.flush();
+        pose.popMatrix();
     }
 
     void close() {
-        RenderSystem.setShaderTexture(0, 0);
-        if (cursorTexture != -1) TextureUtil.releaseTextureId(cursorTexture);
-        cursorTexture = -1;
-        if (texture != -1) TextureUtil.releaseTextureId(texture);
-        texture = -1;
+        if (cursorTexture != null) cursorTexture.destroyBuffers();
+        if (texture != null) texture.destroyBuffers();
+        texture = cursorTexture = null;
         transfer = null;
-        try { if (reader!=null) reader.close(); }
+        try { if (reader != null) reader.close(); }
         catch (IOException e) { FlashbackPov.LOG.debug("Closing POV track", e); }
     }
 }

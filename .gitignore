@@ -8,3 +8,4 @@ audit/
 *.iml
 libs/*.jar
 logs/
+.vscode

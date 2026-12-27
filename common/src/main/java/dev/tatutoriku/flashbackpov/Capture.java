@@ -3,26 +3,30 @@ package dev.tatutoriku.flashbackpov;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.moulberry.flashback.record.Recorder;
+import com.sun.jna.Platform;
 import dev.tatutoriku.flashbackpov.mixin.RecorderAccess;
 import dev.tatutoriku.flashbackpov.mixin.SaverAccess;
 import dev.tatutoriku.flashbackpov.mixin.TimerAccess;
-import dev.tatutoriku.flashbackpov.track.Track;
-import dev.tatutoriku.flashbackpov.track.ScreenSizes;
-import dev.tatutoriku.flashbackpov.track.Motion;
 import dev.tatutoriku.flashbackpov.track.CursorShape;
+import dev.tatutoriku.flashbackpov.track.Motion;
 import dev.tatutoriku.flashbackpov.track.RecordingRanges;
-import com.sun.jna.Platform;
+import dev.tatutoriku.flashbackpov.track.ScreenSizes;
+import dev.tatutoriku.flashbackpov.track.Track;
 import net.minecraft.client.Minecraft;
+import org.joml.Vector4f;
+import org.joml.Vector4fc;
+import org.lwjgl.sdl.SDLMouse;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import org.lwjgl.glfw.GLFW;
-
-import static org.lwjgl.opengl.GL30.*;
 
 final class Capture {
+    // Vector4f() defaults to opaque black. The world must show through undrawn pixels.
+    private static final Vector4fc TRANSPARENT = new Vector4f(0.0f);
+
     final Recorder recorder;
     final TextureTarget layer;
     private final Track.Writer writer;
@@ -33,7 +37,7 @@ final class Capture {
     private boolean nativeCursor = Platform.isWindows();
     private volatile boolean motionFailed;
     private TextureTarget reduced, menu;
-    private boolean drawingMenu, saveUi;
+    private boolean drawingMenu;
     private float blur;
     private ScreenSizes.Size screen;
     private double time, nextUi = -1, nextMotion = -1;
@@ -46,30 +50,18 @@ final class Capture {
         var saver = ((RecorderAccess) recorder).pov$saver();
         folder = ((SaverAccess) saver).pov$folder();
         writer = new Track.Writer(folder);
-        layer = new TextureTarget(w, h, true, Minecraft.ON_OSX);
-        layer.setClearColor(0, 0, 0, 0);
+        layer = new TextureTarget("POV UI", w, h, GpuFormat.RGBA8_UNORM, null);
     }
 
-    private static void copyColor(RenderTarget src, RenderTarget dest, int filter) {
-        boolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-        if (scissor) glDisable(GL_SCISSOR_TEST);
-        try {
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, src.frameBufferId);
-            glReadBuffer(GL_COLOR_ATTACHMENT0);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dest.frameBufferId);
-            glDrawBuffer(GL_COLOR_ATTACHMENT0);
-            glBlitFramebuffer(0, 0, src.width, src.height, 0, 0, dest.width, dest.height, GL_COLOR_BUFFER_BIT, filter);
-        } finally {
-            if (scissor) glEnable(GL_SCISSOR_TEST);
-        }
+    private static void clear(RenderTarget target) {
+        RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), TRANSPARENT);
     }
 
     void begin(int w, int h) {
         drawingMenu = false;
         blur = 0;
-        if (layer.width != w || layer.height != h) layer.resize(w, h, Minecraft.ON_OSX);
-        layer.clear(Minecraft.ON_OSX);
-        layer.bindWrite(true);
+        if (layer.width != w || layer.height != h) layer.resize(w, h);
+        clear(layer);
     }
 
     // Keep the HUD intact for the replay while the game blurs a copy on the main target.
@@ -77,28 +69,26 @@ final class Capture {
 
     /** The game just blurred the world behind a menu by {@code radius} framebuffer pixels. */
     void beginMenu(int radius) {
-        blur = Math.min(Track.MAX_BLUR, (float)radius / layer.height);
+        blur = Math.min(Track.MAX_BLUR, (float) radius / layer.height);
         if (menu == null) {
-            menu = new TextureTarget(layer.width, layer.height, true, Minecraft.ON_OSX);
-            menu.setClearColor(0, 0, 0, 0);
+            menu = new TextureTarget("POV menu", layer.width, layer.height, GpuFormat.RGBA8_UNORM, null);
         } else if (menu.width != layer.width || menu.height != layer.height) {
-            menu.resize(layer.width, layer.height, Minecraft.ON_OSX);
+            menu.resize(layer.width, layer.height);
         }
-        menu.clear(Minecraft.ON_OSX);
+        clear(menu);
         drawingMenu = true;
     }
 
     void mergeMenu() {
-        if (!drawingMenu) return;
-        layer.bindWrite(true);
-        UiBlit.composite(menu.getColorTextureId());
+        if (!drawingMenu || menu == null) return;
+        UiBlit.composite(menu, layer);
     }
 
     private int shapeId(Minecraft mc) {
         if (!nativeCursor) return 0;
         try {
-            boolean overGame = mc.isWindowActive() && GLFW.glfwGetWindowAttrib(
-                    mc.getWindow().getWindow(), GLFW.GLFW_HOVERED) == GLFW.GLFW_TRUE;
+            boolean overGame = mc.isWindowActive()
+                    && SDLMouse.SDL_GetMouseFocus() == mc.getWindow().handle();
             long handle = WindowsCursor.current(overGame);
             Integer known = shapes.get(handle);
             if (known != null) return known;
@@ -120,8 +110,8 @@ final class Capture {
     }
 
     private double now(Minecraft mc) {
-        int tick = ((RecorderAccess)recorder).pov$tick();
-        var timer = mc.getTimer();
+        int tick = ((RecorderAccess) recorder).pov$tick();
+        var timer = mc.getDeltaTracker();
         float partial = timer instanceof TimerAccess clock
                 ? clock.pov$uiPartialTick() : timer.getGameTimeDeltaPartialTick(true);
         // Vanilla can restore an older residual on the frame that closes a paused menu.
@@ -129,7 +119,7 @@ final class Capture {
     }
 
     private void mark(double boundary, boolean start) {
-        ((RecorderAccess)recorder).pov$saver().submit(ignored -> {
+        ((RecorderAccess) recorder).pov$saver().submit(ignored -> {
             if (start) writer.beginRange();
             try { RecordingRanges.mark(folder, boundary); }
             catch (IOException | RuntimeException e) {
@@ -148,35 +138,38 @@ final class Capture {
     }
 
     boolean needsMotion(Minecraft mc) {
-        return !motionFailed && now(mc)>=nextMotion;
+        return !motionFailed && due(now(mc), nextMotion);
     }
 
-    void sampleMotion(Minecraft mc, Motion.View view, Motion.Hand mainHand, Motion.Hand offHand,
+    void sampleMotion(Minecraft mc, Motion.View view, Motion.Hand mainHand, Motion.Hand offHand, Motion.Sway sway,
                       int width, int height) {
         time = Math.max(previousEnd, now(mc));
         if (!inSegment) {
             mark(previousEnd < 0 && time <= 2 ? 0 : time, true);
             inSegment = true;
         }
-        if (screen==null || screen.width()!=width || screen.height()!=height) {
-            var size=new ScreenSizes.Size(width,height);
-            screen=size;
-            double tick=time;
+        if (screen == null || screen.width() != width || screen.height() != height) {
+            var size = new ScreenSizes.Size(width, height);
+            screen = size;
+            double tick = time;
             recorder.submitCustomTask(ignored -> {
-                try { ScreenSizes.append(folder,tick,size); }
-                catch (IOException e) { FlashbackPov.LOG.warn("Cannot save screen dimensions",e); }
+                try { ScreenSizes.append(folder, tick, size); }
+                catch (IOException e) { FlashbackPov.LOG.warn("Cannot save screen dimensions", e); }
             });
         }
-        if (motionFailed || time < nextMotion) return;
+        if (motionFailed || !due(time, nextMotion)) return;
         nextMotion = deadline(time, nextMotion, 20.0 / FlashbackPov.settings.motionFps);
         Motion.Pointer pointer = null;
-        if (FlashbackPov.settings.cursor && FlashbackPov.settings.screens && mc.screen != null && !mc.mouseHandler.isMouseGrabbed()) {
+        if (FlashbackPov.settings.cursor && FlashbackPov.settings.screens
+                && mc.gui.screen() != null && !mc.mouseHandler.isMouseGrabbed()) {
             var window = mc.getWindow();
-            var pos = Track.Cursor.at(mc.mouseHandler.xpos(), mc.mouseHandler.ypos(),
-                    window.getScreenWidth(), window.getScreenHeight());
+            var pos = Track.Cursor.at(mc.mouseHandler.getScaledXPos(window), mc.mouseHandler.getScaledYPos(window),
+                    window.getGuiScaledWidth(), window.getGuiScaledHeight());
             if (pos != null) pointer = new Motion.Pointer(pos, shapeId(mc), window.getScreenWidth(), window.getScreenHeight());
         }
-        samples.add(new Motion.Frame(time, view, pointer, mainHand, offHand));
+        var block = mc.gameRenderer.gameRenderState().levelRenderState.blockOutlineRenderState;
+        var outline = block == null ? Motion.Outline.NONE : new Motion.Outline(true, block.pos().asLong());
+        samples.add(new Motion.Frame(time, view, pointer, mainHand, offHand, sway, outline));
     }
 
     void endTick(boolean close) {
@@ -201,56 +194,51 @@ final class Capture {
         }
     }
 
+    // The timer is millisecond-quantized. Don't miss a 60 Hz frame on a 16/17 ms cadence.
+    private static boolean due(double time, double next) {
+        return time + 0.04 >= next;
+    }
+
     // Keep fractional slack across frames. After a stall skip missed deadlines instead of bursting.
     private static double deadline(double time, double next, double step) {
         return next < 0 || time - next >= step ? time + step : next + step;
     }
 
-    boolean prepareUi(boolean stableMenu) {
-        if (failed) return false;
-        saveUi = needsUi();
-        // Keep the same blend and blur path between samples without reading more pixels.
-        return saveUi || (stableMenu && !failed);
-    }
-
-    private boolean needsUi() {
-        if (time < nextUi) return false;
+    boolean prepareUi() {
+        if (failed || !due(time, nextUi)) return false;
         try { readback.drain(false); }
         catch (RuntimeException e) {
-            failed=true;
-            FlashbackPov.LOG.warn("Could not drain POV buffer",e);
+            failed = true;
+            FlashbackPov.LOG.warn("Could not drain POV buffer", e);
             return false;
         }
         return !readback.full();
     }
 
-    void sample() {
-        if (!saveUi) return;
+    void sample(Track.Crosshair crosshair) {
         mergeMenu();
         nextUi = deadline(time, nextUi, 20.0 / FlashbackPov.settings.uiFps);
 
         RenderTarget source = layer;
         int w = source.width, h = source.height;
-        double ratio = FlashbackPov.settings.quality.scale(w,h);
+        double ratio = FlashbackPov.settings.quality.scale(w, h);
         if (ratio < 1) {
-            w = Math.max(1, (int)Math.round(w * ratio));
-            h = Math.max(1, (int)Math.round(h * ratio));
-            if ((long)w*h>Track.MAX_PIXELS) w=Track.MAX_PIXELS/h;
-            if (reduced == null) reduced = new TextureTarget(w, h, false, Minecraft.ON_OSX);
-            else if (reduced.width != w || reduced.height != h) reduced.resize(w, h, Minecraft.ON_OSX);
-            copyColor(source, reduced, GL_LINEAR);
+            w = Math.max(1, (int) Math.round(w * ratio));
+            h = Math.max(1, (int) Math.round(h * ratio));
+            if ((long) w * h > Track.MAX_PIXELS) w = Track.MAX_PIXELS / h;
+            if (reduced == null) reduced = new TextureTarget("POV UI reduced", w, h, GpuFormat.RGBA8_UNORM, null);
+            else if (reduced.width != w || reduced.height != h) reduced.resize(w, h);
+            UiBlit.downscale(source, reduced);
             source = reduced;
         }
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, source.frameBufferId);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-        readback.issue(time, w, h, blur);
+        readback.issue(time, source, blur, crosshair);
     }
 
-    void submit(double time, int width, int height, byte[] pixels, float blur, Runnable recycle) {
+    void submit(double time, int width, int height, byte[] pixels, float blur, Track.Crosshair crosshair, Runnable recycle) {
         // Flashback drains this queue before exporting or discarding a recording.
         recorder.submitCustomTask(ignored -> {
             try {
-                if (!failed) writer.append(time, width, height, pixels, null, blur);
+                if (!failed) writer.append(time, width, height, pixels, null, blur, crosshair);
             } catch (IOException | RuntimeException e) {
                 failed = true;
                 FlashbackPov.LOG.error("Stopping POV capture for this recording", e);
@@ -262,7 +250,6 @@ final class Capture {
 
     void close() {
         readback.close();
-        RenderSystem.setShaderTexture(0, 0);
         layer.destroyBuffers();
         if (menu != null) menu.destroyBuffers();
         if (reduced != null) reduced.destroyBuffers();

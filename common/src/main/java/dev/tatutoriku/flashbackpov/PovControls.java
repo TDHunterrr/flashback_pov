@@ -6,8 +6,7 @@ import com.moulberry.flashback.record.Recorder;
 import com.moulberry.flashback.screen.BottomTextWidget;
 import com.moulberry.flashback.screen.select_replay.SelectReplayScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -23,7 +22,7 @@ import static dev.tatutoriku.flashbackpov.PovSettingsScreen.text;
 public final class PovControls {
     public static boolean handleRecordingButton(Button button) {
         Minecraft mc = Minecraft.getInstance();
-        if (!(mc.screen instanceof PauseScreen pause) || !pause.showsPauseMenu()
+        if (!(mc.gui.screen() instanceof PauseScreen pause) || !pause.showsPauseMenu()
                 || !FlashbackPov.settings.keepPause || Flashback.isInReplay()
                 || !(button.getMessage().getContents() instanceof TranslatableContents t)) return false;
         switch (t.getKey()) {
@@ -33,7 +32,7 @@ public final class PovControls {
             case "flashback.recording_controls.unpause" -> Flashback.pauseRecordingReplay(false);
             default -> { return false; }
         }
-        if (mc.screen == pause) mc.setScreen(new PauseScreen(true));
+        if (mc.gui.screen() == pause) mc.gui.setScreen(new PauseScreen(true));
         return true;
     }
 
@@ -59,7 +58,7 @@ public final class PovControls {
         var label = text(running ? "stop" : "start");
         Button.OnPress toggle = b -> {
             if (Flashback.RECORDER == recorder) PovRecording.set(recorder, !PovRecording.active(recorder));
-            client.setScreen(FlashbackPov.settings.keepPause ? new PauseScreen(true) : null);
+            client.gui.setScreen(FlashbackPov.settings.keepPause ? new PauseScreen(true) : null);
         };
         Button button;
         if (layout == RecordingControlsLocation.BELOW) {
@@ -102,7 +101,7 @@ public final class PovControls {
         open.setWidth(column);
         options.setX(open.getRight() + gap);
         options.setWidth(right - column - gap - options.getX());
-        widgets.add(Button.builder(text("settings"), b -> client.setScreen(new PovSettingsScreen(screen)))
+        widgets.add(Button.builder(text("settings"), b -> client.gui.setScreen(new PovSettingsScreen(screen)))
                 .bounds(right - column, options.getY(), column, options.getHeight()).build());
     }
 
@@ -128,7 +127,8 @@ public final class PovControls {
             this.running = running;
         }
 
-        @Override public void renderString(GuiGraphics g, Font font, int color) {
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+            extractDefaultSprite(g);
             int x = getX() + 10, y = getY() + 10;
             // A first-person viewfinder enclosing record / stop, in the same 20 px slot as Flashback.
             for (int sx = -1; sx <= 1; sx += 2) {

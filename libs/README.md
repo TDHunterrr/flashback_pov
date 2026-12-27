@@ -1,13 +1,9 @@
-# Flashback compile dependency
+# Flashback compile dependency (optional on 26.3)
 
-The NeoForge build compiles against Connector's Mojang-mapped copy of
-Flashback 0.39.10. Run Flashback through Sinytra Connector once, then copy:
+Minecraft 26.3 is unobfuscated, so the NeoForge build resolves Flashback 0.50.0
+directly from Modrinth Maven by default.
 
-    <instance>/.cache/connector/Flashback-0.39.10-for-MC1.21.1_mapped_moj_1.21.1.jar
+To compile against a local or Connector-patched copy of Flashback instead, place
+`Flashback-0.50.0-for-MC26.3.jar` in this directory (ignored by Git), or pass:
 
-to this directory. The jar is ignored by Git and is never bundled into
-Flashback POV.
-
-You can also keep the jar elsewhere and build with:
-
-    .\gradlew.bat build -PflashbackMappedJar="C:\path\to\Flashback-0.39.10-for-MC1.21.1_mapped_moj_1.21.1.jar"
+    .\gradlew.bat build -PflashbackMappedJar="C:\path\to\Flashback-0.50.0-for-MC26.3.jar"

@@ -45,6 +45,6 @@ public final class PovPlatform {
     }
 
     public static boolean isTracking(Entity entity, ServerPlayer player) {
-        return player.serverLevel().getChunkSource().chunkMap.getPlayersWatching(entity).contains(player);
+        return player.level().getChunkSource().chunkMap.getPlayersWatching(entity).contains(player);
     }
 }

@@ -3,7 +3,7 @@ plugins {
     id 'eclipse'
     id 'idea'
     id 'maven-publish'
-    id 'net.neoforged.gradle.userdev' version '7.0.170'
+    id 'net.neoforged.gradle.userdev' version '7.1.39'
 }
 
 apply from: '../common/shared.gradle'
@@ -11,6 +11,13 @@ apply from: '../common/shared.gradle'
 repositories {
     mavenLocal()
     mavenCentral()
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
     maven {
         name = 'Fabric'
         url = 'https://maven.fabricmc.net/'
@@ -20,9 +27,10 @@ repositories {
 def configuredFlashbackJar = providers.gradleProperty('flashbackMappedJar')
         .orElse(providers.environmentVariable('FLASHBACK_MAPPED_JAR'))
         .orNull
-def flashbackMappedJar = configuredFlashbackJar
+def localFlashbackJar = configuredFlashbackJar
         ? file(configuredFlashbackJar)
-        : file('../libs/Flashback-0.39.10-for-MC1.21.1_mapped_moj_1.21.1.jar')
+        : file('../libs/Flashback-0.50.0-for-MC26.3.jar')
+def useLocalFlashbackJar = configuredFlashbackJar != null || localFlashbackJar.isFile()
 
 runs {
     configureEach {
@@ -39,23 +47,28 @@ runs {
 dependencies {
     implementation "net.neoforged:neoforge:${neo_version}"
 
-    // Connector remaps Flashback's Fabric intermediary jar to official Mojang
-    // mappings before loading it. Compile against that transformed jar so this
-    // native NeoForge add-on targets the exact classes present at runtime.
-    testImplementation files(flashbackMappedJar)
+    // Minecraft 26.3 is unobfuscated, so Flashback's Fabric jar already uses
+    // official Mojang names. Use a local jar if provided or present in libs/,
+    // otherwise resolve Flashback directly from Modrinth Maven.
+    if (useLocalFlashbackJar) {
+        testImplementation files(localFlashbackJar)
+        compileOnly files(localFlashbackJar)
+    } else {
+        testImplementation "maven.modrinth:4das1Fjq:${project.flashback_version_id}"
+        compileOnly "maven.modrinth:4das1Fjq:${project.flashback_version_id}"
+    }
     testRuntimeOnly "net.fabricmc:fabric-loader:${loader_version}"
-    compileOnly files(flashbackMappedJar)
     compileOnly "net.fabricmc:fabric-loader:${loader_version}"
 }
 
 tasks.register('verifyFlashbackMappedJar') {
+    onlyIf { configuredFlashbackJar != null }
     doLast {
-        if (!flashbackMappedJar.isFile()) {
+        if (!localFlashbackJar.isFile()) {
             throw new GradleException(
-                    "Missing Connector-mapped Flashback 0.39.10 jar: ${flashbackMappedJar}\n" +
-                    "Run Flashback 0.39.10 once through Connector, then copy its " +
-                    "*_mapped_moj_1.21.1.jar from .cache/connector into libs/, or pass " +
-                    "-PflashbackMappedJar=<path>.")
+                    "Missing Flashback 0.50.0 jar: ${localFlashbackJar}\n" +
+                    "Copy Flashback-0.50.0-for-MC26.3.jar into libs/, remove " +
+                    "-PflashbackMappedJar to resolve from Modrinth Maven, or pass a valid path.")
         }
     }
 }

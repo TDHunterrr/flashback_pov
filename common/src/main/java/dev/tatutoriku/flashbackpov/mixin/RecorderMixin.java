@@ -25,7 +25,7 @@ abstract class RecorderMixin implements PovRecording {
 
     // Only advance Flashback's timeline. Vanilla still pauses the integrated server.
     @ModifyExpressionValue(method = "endTick", at = @At(
-            value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isPaused()Z", remap = true))
+            value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isPaused()Z"))
     private boolean pov$includeMenus(boolean paused) {
         return paused && !PovRecording.includePause((Recorder)(Object)this);
     }
