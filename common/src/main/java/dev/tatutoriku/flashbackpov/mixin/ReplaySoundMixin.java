@@ -11,6 +11,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.tatutoriku.flashbackpov.PovPlatform;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.ResourceKey;
@@ -21,14 +22,17 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.UUID;
 
-/** Flashback filters positional sounds on its replay server before the client can hear them. */
+/** Flashback filters sounds and local level events by distance before sending them to the client. */
 @Mixin(targets="com.moulberry.flashback.playback.ReplayServer$1", remap=false)
 abstract class ReplaySoundMixin {
     @ModifyExpressionValue(method="broadcast", at=@At(value="FIELD",
             target="Lcom/moulberry/flashback/state/EditorState;audioSourceEntity:Ljava/util/UUID;"))
     private UUID pov$listener(UUID explicit, @Local(argsOnly=true) Packet<?> packet,
                               @Local(argsOnly=true) ResourceKey<Level> dimension, @Local EditorState state) {
-        if (!(packet instanceof ClientboundSoundPacket || packet instanceof ClientboundSoundEntityPacket)
+        // Block break sounds and debris share a level event. Use the POV for
+        // its distance check even when the editor camera has stayed behind.
+        if (!(packet instanceof ClientboundSoundPacket || packet instanceof ClientboundSoundEntityPacket
+                || packet instanceof ClientboundLevelEventPacket)
                 || explicit!=null || !(((PlayerList)(Object)this).getServer() instanceof ReplayServer server))
             return explicit;
         // Use the server tick, not the last rendered frame. Leave the actual editor setting untouched.
