@@ -18,8 +18,8 @@ import java.util.zip.ZipOutputStream;
 abstract class ReplayExporterMixin {
     @Inject(method = "export", at = @At(value = "INVOKE",
             target = "Ljava/util/zip/ZipOutputStream;close()V", shift = At.Shift.AFTER))
-    private static void pov$zipClosed(Path folder, Path output, String name, CallbackInfo ci) {
-        PovExport.markZipClosed();
+    private static void pov$zipClosed(Path folder, Path output, String name, CallbackInfo ci) throws IOException {
+        PovExport.zipClosed(output);
     }
 
     @Inject(method = "export", at = @At("RETURN"))

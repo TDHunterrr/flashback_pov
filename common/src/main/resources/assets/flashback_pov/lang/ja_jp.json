@@ -1,4 +1,7 @@
 {
+  "flashback_pov.toast.saving_background": "リプレイをバックグラウンドで保存中…",
+  "flashback_pov.toast.saved": "リプレイを保存しました（%s）",
+  "flashback_pov.toast.save_failed": "リプレイを保存できませんでした。録画フォルダーは保持されています。",
   "flashback_pov.match": "プレイ画面に合わせる",
   "flashback_pov.settings": "POV 設定",
   "flashback_pov.title": "Flashback POV 設定",

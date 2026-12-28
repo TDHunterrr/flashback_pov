@@ -1,5 +1,6 @@
 package dev.tatutoriku.flashbackpov;
 
+import com.moulberry.flashback.Flashback;
 import com.moulberry.flashback.FlashbackSystemToasts;
 import com.moulberry.flashback.FlashbackTextComponents;
 import net.minecraft.client.Minecraft;
@@ -7,10 +8,8 @@ import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -29,8 +28,17 @@ public final class PovExport {
         void export(Path folder, Path output, String name);
     }
 
-    private static final ThreadLocal<Boolean> SUPPRESS_SAVED = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private static final ThreadLocal<Boolean> ZIP_CLOSED = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final class Pending {
+        final Path part, target;
+        boolean published;
+
+        Pending(Path part, Path target) {
+            this.part = part;
+            this.target = target;
+        }
+    }
+
+    private static final ThreadLocal<Pending> CURRENT = new ThreadLocal<>();
 
     private static final Object LOCK = new Object();
     private static final Set<Path> IN_FLIGHT = new HashSet<>();
@@ -43,68 +51,76 @@ public final class PovExport {
 
     private PovExport() {}
 
-    public static void markZipClosed() {
-        ZIP_CLOSED.set(Boolean.TRUE);
+    // Flashback deletes the source folder just after closing the ZIP. Publish
+    // before it does so an IOException leaves the recording available for recovery.
+    public static void zipClosed(Path output) throws IOException {
+        Pending job = CURRENT.get();
+        if (job == null || !job.part.equals(output)) return;
+        Files.move(job.part, job.target);
+        job.published = true;
     }
 
     public static boolean suppressSavedCallback() {
-        return SUPPRESS_SAVED.get();
+        return CURRENT.get() != null;
     }
 
     public static void submit(Path folder, Path output, String name, Exporter exporter) {
-        submit(folder, output, name, exporter, PovExtension::onSaved, PovExport::toast);
+        submit(folder, output, name, exporter,
+                (source, target) -> Minecraft.getInstance().execute(() -> PovExtension.onSaved(source, target)),
+                PovExport::toast);
     }
 
     static Path submit(Path folder, Path output, String name, Exporter exporter,
                        BiConsumer<Path, Path> onSaved, Consumer<Component> notify) {
         Path normalized = output.toAbsolutePath().normalize();
         Path target;
-        ExecutorService targetExecutor;
+        notify.accept(Component.translatableWithFallback(
+                "flashback_pov.toast.saving_background", "Saving replay in background..."));
         synchronized (LOCK) {
             if (stopping || executor == null || executor.isShutdown()) {
                 stopping = false;
                 executor = Executors.newSingleThreadExecutor(runnable -> {
                     Thread t = new Thread(runnable, "Flashback POV export");
-                    t.setDaemon(false);
+                    t.setDaemon(true);
                     return t;
                 });
             }
             target = reserveUnique(normalized);
             IN_FLIGHT.add(target);
-            targetExecutor = executor;
+            executor.execute(() -> save(folder, target, name, exporter, onSaved, notify));
         }
-        Path part = target.resolveSibling(target.getFileName().toString() + ".part");
-        notify.accept(Component.translatableWithFallback(
-                "flashback_pov.toast.saving_background", "Saving replay in background..."));
-        targetExecutor.execute(() -> {
-            boolean saved = false;
-            try {
-                boolean closed = runExport(folder, part, name, exporter);
-                if (closed && Files.isRegularFile(part)) {
-                    moveIntoPlace(part, target);
-                    saved = true;
-                    onSaved.accept(folder, target);
-                    notify.accept(Component.translatableWithFallback(
-                            "flashback_pov.toast.saved", "Replay saved: %s", target.getFileName().toString()));
-                } else {
-                    notify.accept(Component.translatableWithFallback(
-                            "flashback_pov.toast.save_failed", "Failed to save replay; temp folder kept"));
-                }
-            } catch (IOException | RuntimeException e) {
-                FlashbackPov.LOG.error("Failed to finish background replay export to {}", target, e);
-                notify.accept(Component.translatableWithFallback(
-                        "flashback_pov.toast.save_failed", "Failed to save replay; temp folder kept"));
-            } finally {
-                if (!saved) {
-                    try { Files.deleteIfExists(part); }
-                    catch (IOException e) { FlashbackPov.LOG.debug("Could not delete partial replay {}", part, e); }
-                }
-                synchronized (LOCK) {
-                    IN_FLIGHT.remove(target);
-                }
-            }
-        });
         return target;
+    }
+
+    private static void save(Path folder, Path target, String name, Exporter exporter,
+                             BiConsumer<Path, Path> onSaved, Consumer<Component> notify) {
+        Pending job = null;
+        try {
+            Files.createDirectories(target.getParent());
+            Path part = Files.createTempFile(target.getParent(), "pov-", ".zip.part");
+            job = new Pending(part, target);
+            CURRENT.set(job);
+            exporter.export(folder, part, name);
+        } catch (IOException | RuntimeException e) {
+            FlashbackPov.LOG.error("Failed to finish background replay export to {}", target, e);
+        } finally {
+            CURRENT.remove();
+            if (job != null && !job.published) {
+                try { Files.deleteIfExists(job.part); }
+                catch (IOException e) { FlashbackPov.LOG.debug("Could not delete partial replay {}", job.part, e); }
+            }
+            synchronized (LOCK) {
+                IN_FLIGHT.remove(target);
+            }
+        }
+        if (job != null && job.published) {
+            onSaved.accept(folder, target);
+            notify.accept(Component.translatableWithFallback(
+                    "flashback_pov.toast.saved", "Replay saved: %s", target.getFileName().toString()));
+        } else {
+            notify.accept(Component.translatableWithFallback(
+                    "flashback_pov.toast.save_failed", "Failed to save replay. Recording folder kept."));
+        }
     }
 
     private static Path reserveUnique(Path output) {
@@ -117,27 +133,7 @@ public final class PovExport {
             Path candidate = parent.resolve(base + "_" + i + ext).toAbsolutePath().normalize();
             if (!IN_FLIGHT.contains(candidate) && Files.notExists(candidate)) return candidate;
         }
-        return output;
-    }
-
-    private static boolean runExport(Path folder, Path part, String name, Exporter exporter) {
-        SUPPRESS_SAVED.set(Boolean.TRUE);
-        ZIP_CLOSED.set(Boolean.FALSE);
-        try {
-            exporter.export(folder, part, name);
-            return ZIP_CLOSED.get();
-        } finally {
-            SUPPRESS_SAVED.remove();
-            ZIP_CLOSED.remove();
-        }
-    }
-
-    private static void moveIntoPlace(Path part, Path target) throws IOException {
-        try {
-            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException ignored) {
-            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
-        }
+        return parent.resolve(java.util.UUID.randomUUID() + ".zip");
     }
 
     private static void toast(Component message) {
@@ -145,7 +141,7 @@ public final class PovExport {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
         mc.execute(() -> {
-            if (stopping || mc.gui == null) return;
+            if (stopping || mc.gui == null || !Flashback.getConfig().recordingControls.showRecordingToasts) return;
             SystemToast.add(mc.gui.toastManager(), FlashbackSystemToasts.RECORDING_TOAST,
                     FlashbackTextComponents.FLASHBACK, message);
         });

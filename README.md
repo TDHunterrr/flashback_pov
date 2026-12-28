@@ -2,7 +2,7 @@
 <h1 align="center">Flashback POV</h1>
 
 <p align="center">
-  Minecraft 1.21.1 &nbsp;·&nbsp; Fabric / NeoForge &nbsp;·&nbsp; Client-side
+  Minecraft 26.3 &nbsp;·&nbsp; Fabric &nbsp;·&nbsp; Client-side
 </p>
 
 Flashback POV adds a **First Person** track to [Flashback](https://modrinth.com/mod/flashback).
@@ -15,23 +15,11 @@ The replay keeps your camera movement, view bobbing, HUD, menus, and cursor toge
 
 <h1>Requirements</h1>
 
-- Minecraft 1.21.1 and Java 21
-- [Flashback](https://modrinth.com/mod/flashback) **0.39.10** (Fabric JAR on both loaders)
-
-### Fabric
-
-- [Fabric Loader](https://fabricmc.net/) 0.16.0 or newer
+- Minecraft 26.3 and Java 25
+- [Flashback](https://modrinth.com/mod/flashback) **0.50.0**
+- [Fabric Loader](https://fabricmc.net/) 0.18.0 or newer
 - [Fabric API](https://modrinth.com/mod/fabric-api)
 - [Mod Menu](https://modrinth.com/mod/modmenu) (optional)
-
-### NeoForge
-
-- [NeoForge](https://neoforged.net/) 21.1.169 or newer for Minecraft 1.21.1
-- [Sinytra Connector](https://github.com/Sinytra/Connector/releases) 2.0.0-beta.17
-- [Forgified Fabric API](https://github.com/Sinytra/ForgifiedFabricAPI) 0.116.15 or newer
-- [Flashback NeoForge Fixed](https://github.com/tatuto-riku/flashback-neoforge-fixed/releases) 1.0.24 or newer
-
-Connector loads Flashback. Use only the NeoForge build of Flashback POV with this setup.
 
 Install Flashback POV and its dependencies in your client's `mods` folder.
 You can record your own perspective on a multiplayer server without installing anything on the server.
@@ -50,7 +38,7 @@ at the bottom of the recording controls. It turns into a red square while POV re
 </p>
 
 Press the red square to stop only the POV recording. You can restart it later in the same replay.
-Finishing the Flashback recording also stops POV capture. Save the replay as usual.
+Finishing the Flashback recording also stops POV capture. With Quick Save enabled, Flashback POV finishes the replay ZIP in the background. Wait for the ZIP to appear in the replay folder before opening or copying it.
 
 **Before sharing a replay**, check for private chat, coordinates, and text you typed.
 The replay ZIP contains the recorded UI even if you hide it during export.
@@ -86,7 +74,7 @@ use manual resolution. Flashback's editor preview and the UI capture quality do 
 
 <h1>Recording settings</h1>
 
-Open **POV Settings** from the replay list or use Mod Menu on Fabric or the Mods screen on NeoForge.
+Open **POV Settings** from the replay list or use Mod Menu.
 Set **POV** to **With Flashback** to capture your perspective whenever Flashback starts.
 
 <p align="center">
@@ -128,7 +116,6 @@ Recordings made with 0.6.7 or later preserve the swing and equip progress of eac
 This keeps poses such as holding an Iron Handle in Create Aeronautics. Mods that draw
 their own hands without using Minecraft’s first-person arm renderer may behave differently.
 
-Tested with Iris, Sodium, and Complementary Unbound on Fabric 1.21.1.
 Windows cursor capture uses the system pointer when available. Other platforms use a fallback arrow.
 The HUD under a menu stays sharp in the replay, and crosshair colors can differ from live gameplay.
 
@@ -137,11 +124,13 @@ When moving an edited replay to another computer, copy both the replay ZIP and i
 
 <h1>Building</h1>
 
-Use JDK 21. The `1.21.1` branch shares code in `common/` across both loaders.
-For NeoForge, [prepare the mapped Flashback JAR](libs/README.md) first.
+Use JDK 25 and run `./gradlew build` (Windows: `gradlew.bat build`).
+The Fabric JAR for Minecraft 26.3 is in `build/libs/`.
+For Fabric 26.4, use the `26.4` branch. For Fabric 1.21.11, use the `1.21.11` branch. For Minecraft 1.21.1 on Fabric or NeoForge, use the `1.21.1` branch.
 
-Run `./gradlew build` for both loaders, or select `:fabric:build` or `:neoforge:build`.
-On Windows, use `gradlew.bat`. Install the JAR for your loader from `build/libs/`.
+<h1>Credits</h1>
+
+Thanks to [TDHunterrr](https://github.com/TDHunterrr/flashback_pov/tree/26.3) for the Minecraft 26.3 port, background Quick Save, and editor mouse fixes.
 
 <h1>License</h1>
 
