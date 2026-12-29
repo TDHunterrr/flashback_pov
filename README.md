@@ -2,7 +2,7 @@
 <h1 align="center">Flashback POV</h1>
 
 <p align="center">
-  Minecraft 1.21.1 &nbsp;·&nbsp; Fabric / NeoForge &nbsp;·&nbsp; Client-side
+  Minecraft 1.21.1, 1.21.11, 26.3 and 26.4 &nbsp;·&nbsp; Fabric / NeoForge &nbsp;·&nbsp; Client-side
 </p>
 
 Flashback POV adds a **First Person** track to [Flashback](https://modrinth.com/mod/flashback).
@@ -13,7 +13,21 @@ The replay keeps your camera movement, view bobbing, HUD, menus, and cursor toge
   <img src="./images/overview.png" alt="Flashback's editor showing first-person footage with the recorded hotbar and held item, above a First Person track">
 </p>
 
-<h1>Requirements</h1>
+<h1>Downloads</h1>
+
+Choose a build for your Minecraft version and loader. Each Minecraft version links to its setup instructions.
+
+| Minecraft | Fabric | NeoForge | Flashback | Java |
+| --- | --- | --- | --- | --- |
+| [26.4](https://github.com/tatuto-riku/flashback_pov/tree/26.4#readme) | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/fabric-26.4-v0.6.10) | &mdash; | 0.50.0 | 25 |
+| [26.3](https://github.com/tatuto-riku/flashback_pov/tree/26.3#readme) | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/fabric-26.3-v0.6.10) | [0.6.10-beta.1](https://github.com/tatuto-riku/flashback_pov/releases/tag/neoforge-26.3-v0.6.10-beta.1) | 0.50.0 | 25 |
+| [1.21.11](https://github.com/tatuto-riku/flashback_pov/tree/1.21.11#readme) | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/fabric-1.21.11-v0.6.10) | &mdash; | 0.39.10 | 21 |
+| [1.21.1](https://github.com/tatuto-riku/flashback_pov/tree/1.21.1#readme) | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/v0.6.10) | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/neoforge-1.21.1-v0.6.10) | 0.39.10 | 21 |
+
+> [!WARNING]
+> **NeoForge 26.3 Beta** was tested with NeoForge **26.3.0.95** and Fabricated **0.6.0-beta.5**. This combination of mods crashed on NeoForge 26.3.0.119. Read the [setup instructions and known issues](https://github.com/tatuto-riku/flashback_pov/tree/26.3#neoforge-beta) before installing.
+
+<h1>Requirements for Minecraft 1.21.1</h1>
 
 - Minecraft 1.21.1 and Java 21
 - [Flashback](https://modrinth.com/mod/flashback) **0.39.10** (Fabric JAR on both loaders)
