@@ -2,7 +2,7 @@
 <h1 align="center">Flashback POV</h1>
 
 <p align="center">
-  Minecraft 26.3 &nbsp;·&nbsp; Fabric &nbsp;·&nbsp; Client-side
+  Minecraft 26.3 &nbsp;·&nbsp; Fabric / NeoForge (Beta) &nbsp;·&nbsp; Client-side
 </p>
 
 Flashback POV adds a **First Person** track to [Flashback](https://modrinth.com/mod/flashback).
@@ -13,15 +13,36 @@ The replay keeps your camera movement, view bobbing, HUD, menus, and cursor toge
   <img src="./images/overview.png" alt="Flashback's editor showing first-person footage with the recorded hotbar and held item, above a First Person track">
 </p>
 
-<h1>Requirements</h1>
+<h1>Installation</h1>
 
-- Minecraft 26.3 and Java 25
-- [Flashback](https://modrinth.com/mod/flashback) **0.50.0**
-- [Fabric Loader](https://fabricmc.net/) 0.18.0 or newer
-- [Fabric API](https://modrinth.com/mod/fabric-api)
-- [Mod Menu](https://modrinth.com/mod/modmenu) (optional)
+Choose one build for Minecraft 26.3. Both require Java 25.
 
-Install Flashback POV and its dependencies in your client's `mods` folder.
+| Loader | Download | Setup |
+| --- | --- | --- |
+| Fabric | [0.6.10](https://github.com/tatuto-riku/flashback_pov/releases/tag/fabric-26.3-v0.6.10) | [Fabric instructions](#fabric) |
+| NeoForge | [0.6.10-beta.1](https://github.com/tatuto-riku/flashback_pov/releases/tag/neoforge-26.3-v0.6.10-beta.1) | [Tested setup and known issues](#neoforge-beta) |
+
+### Fabric
+
+Install [Fabric Loader 0.18.0 or newer](https://fabricmc.net/). Add the Fabric builds of [Flashback 0.50.0](https://modrinth.com/mod/flashback/version/U1mfuj15), [Fabric API](https://modrinth.com/mod/fabric-api), and Flashback POV to your client's `mods` folder. [Mod Menu](https://modrinth.com/mod/modmenu) is optional.
+
+### NeoForge Beta
+
+**Beta for Minecraft 26.3 and Java 25.** Use a separate instance for testing. The NeoForge build of Flashback POV still needs a compatibility layer to run Flashback.
+
+#### Tested setup
+
+1. Create a Minecraft 26.3 instance with **NeoForge 26.3.0.95**.
+2. Install [Fabricated 0.6.0-beta.5 for NeoForge 26.3](https://www.curseforge.com/minecraft/mc-mods/fabricated-neoforge/files/10529927), [Fabric API 0.170.0+26.3](https://modrinth.com/mod/fabric-api/version/uim1dISX), and [Flashback 0.50.0 for 26.3](https://modrinth.com/mod/flashback/version/U1mfuj15). Use the Fabric JARs for Fabric API and Flashback.
+3. Add **Flashback POV for NeoForge 26.3** to the same `mods` folder. Install only one copy of Flashback POV.
+
+Flashback NeoForge Fixed and Sinytra Connector are not needed for this setup. If your launcher skips dependencies made for Fabric, download the linked files manually.
+
+#### Known issues
+
+- **NeoForge 26.3.0.119** crashed at startup with this version of Fabricated even without Flashback POV. Use **26.3.0.95** for this beta.
+- When we opened a replay immediately after recording, Flashback failed to decode some block updates. Restarting Minecraft before opening the same replay avoided the error in our test. Check the replay before exporting.
+
 You can record your own perspective on a multiplayer server without installing anything on the server.
 
 <h1>How to use</h1>
@@ -125,12 +146,12 @@ When moving an edited replay to another computer, copy both the replay ZIP and i
 <h1>Building</h1>
 
 Use JDK 25 and run `./gradlew build` (Windows: `gradlew.bat build`).
-The Fabric JAR for Minecraft 26.3 is in `build/libs/`.
+The Fabric and NeoForge JARs for Minecraft 26.3 are in `build/libs/`. To build just one loader, run `./gradlew :fabric:build` or `./gradlew :neoforge:build`.
 For Fabric 26.4, use the `26.4` branch. For Fabric 1.21.11, use the `1.21.11` branch. For Minecraft 1.21.1 on Fabric or NeoForge, use the `1.21.1` branch.
 
 <h1>Credits</h1>
 
-Thanks to [TDHunterrr](https://github.com/TDHunterrr/flashback_pov/tree/26.3) for the Minecraft 26.3 port, background Quick Save, and editor mouse fixes.
+Thanks to [TDHunterrr](https://github.com/TDHunterrr/flashback_pov/tree/26.3) for the Minecraft 26.3 port and NeoForge groundwork, background Quick Save, and editor mouse fixes.
 
 <h1>License</h1>
 

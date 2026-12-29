@@ -7,6 +7,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
+credits="TDHunterrr (Minecraft 26.3 port, Quick Save and editor mouse fixes)"
+displayURL="https://github.com/tatuto-riku/flashback_pov/tree/26.3"
 description='''${mod_description}'''
 logoFile="assets/flashback_pov/icon.png"
 logoBlur=true
@@ -30,29 +32,8 @@ ordering="NONE"
 side="CLIENT"
 
 [[dependencies.${mod_id}]]
-modId="connector"
-type="required"
-versionRange="${connector_version_range}"
-ordering="BEFORE"
-side="CLIENT"
-
-[[dependencies.${mod_id}]]
-modId="fabric_api"
-type="required"
-versionRange="${fabric_api_version_range}"
-ordering="BEFORE"
-side="CLIENT"
-
-[[dependencies.${mod_id}]]
 modId="flashback"
 type="required"
 versionRange="${flashback_version_range}"
-ordering="AFTER"
-side="CLIENT"
-
-[[dependencies.${mod_id}]]
-modId="flashback_neoforge_fixed"
-type="required"
-versionRange="${flashback_neoforge_fixed_version_range}"
 ordering="AFTER"
 side="CLIENT"

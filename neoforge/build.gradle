@@ -7,6 +7,7 @@ plugins {
 }
 
 apply from: '../common/shared.gradle'
+version = neo_mod_version
 
 repositories {
     mavenLocal()
@@ -84,14 +85,11 @@ tasks.withType(ProcessResources).configureEach {
             neo_version             : neo_version,
             neo_version_range       : neo_version_range,
             loader_version_range    : loader_version_range,
-            connector_version_range : connector_version_range,
-            fabric_api_version_range: fabric_api_version_range,
             flashback_version_range : flashback_version_range,
-            flashback_neoforge_fixed_version_range: flashback_neoforge_fixed_version_range,
             mod_id                  : mod_id,
             mod_name                : mod_name,
             mod_license             : mod_license,
-            mod_version             : mod_version,
+            mod_version             : project.version,
             mod_authors             : mod_authors,
             mod_description         : mod_description
     ]
