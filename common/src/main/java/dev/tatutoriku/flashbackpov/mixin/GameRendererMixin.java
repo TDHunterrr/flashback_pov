@@ -93,4 +93,18 @@ abstract class GameRendererMixin {
         original.call(graphics);
         PovCapture.finish();
     }
+
+    @ModifyExpressionValue(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/Mth;lerp(FFF)F"))
+    private float pov$portal(float intensity) {
+        return PovCapture.portal(intensity);
+    }
+
+    @ModifyExpressionValue(method = "renderLevel", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;confusionAnimationTick:I"))
+    private int pov$phase(int tick) {
+        PovCapture.phase(tick);
+        var effects = PovRenderer.effects();
+        return effects != null && effects.portal() > 0 ? (int) effects.phase() : tick;
+    }
 }

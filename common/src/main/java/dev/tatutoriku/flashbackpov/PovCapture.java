@@ -36,7 +36,27 @@ public final class PovCapture {
         if (view != null) outline = new Motion.Outline(true, pos.asLong());
     }
 
+    private static float portal, phase;
+    private static boolean fire;
+
+    public static float portal(float intensity) {
+        var effects = PovRenderer.effects();
+        if (effects != null) return effects.portal();
+        portal = Math.clamp(intensity, 0f, 1f);
+        return intensity;
+    }
+
+    public static void phase(float value) { phase = value; }
+    public static void fire(boolean value) { fire = value; }
+
+    static Motion.Effects effects(boolean transition) {
+        return new Motion.Effects(fire, portal, portal > 0 ? phase : 0, transition);
+    }
+
     static void beginWorld() {
+        HudCommands.begin(null);
+        portal = phase = 0;
+        fire = false;
         outline = Motion.Outline.NONE;
         crosshair = null;
         view = null;
@@ -100,6 +120,7 @@ public final class PovCapture {
             graphics.flush();
             capture.begin(main.width, main.height);
             capturing = true;
+            if (capture.useCommands()) HudCommands.begin(graphics);
             RenderSystem.defaultBlendFunc();
         }
     }
@@ -114,7 +135,7 @@ public final class PovCapture {
         worldPass++;
         try {
             Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
-            draw.run();
+            HudCommands.world(draw);
         } finally {
             if (--worldPass == 0) bindLayer();
         }
@@ -141,6 +162,7 @@ public final class PovCapture {
             blur.run();
             return;
         }
+        HudCommands.blur(Math.min(Track.MAX_BLUR, (float)radius / Minecraft.getInstance().getMainRenderTarget().height));
         // Vanilla alternates between its scratch and main targets. Redirecting a blur
         // pass into the HUD would clear the hotbar and capture the world as UI.
         // Only the replay world is blurred on playback, so record the radius, not the result.
@@ -154,6 +176,7 @@ public final class PovCapture {
     }
 
     public static void afterHud(GuiGraphics graphics) {
+        if (capturing) HudCommands.layer(true, 0);
         if (capturing && !FlashbackPov.settings.screens) {
             graphics.flush();
             finish();
@@ -164,15 +187,23 @@ public final class PovCapture {
         if (!capturing) return;
         capturing = false;
         Minecraft mc = Minecraft.getInstance();
+        boolean shown = false;
         try {
-            capture.sample(crosshair);
+            var snapshot = HudCommands.finish(crosshair);
+            if (snapshot != null && snapshot.atlas() == null && capture.commands(snapshot)) return;
+            if (snapshot != null && snapshot.atlas() != null) {
+                mc.getMainRenderTarget().bindWrite(true);
+                UiBlit.composite(capture.activeLayer().getColorTextureId());
+                shown = true;
+                capture.samplePatches(snapshot);
+            } else capture.sample(crosshair);
         } catch (RuntimeException e) {
             capture.failed = true;
             FlashbackPov.LOG.error("Failed to read the UI layer", e);
         } finally {
             mc.getMainRenderTarget().bindWrite(true);
             // With blur, the live HUD was already composited before the menu opened.
-            UiBlit.composite(capture.activeLayer().getColorTextureId());
+            if (!shown) UiBlit.composite(capture.activeLayer().getColorTextureId());
         }
     }
 

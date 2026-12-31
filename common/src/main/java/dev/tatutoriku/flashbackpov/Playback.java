@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.moulberry.flashback.playback.ReplayServer;
 import dev.tatutoriku.flashbackpov.mixin.ServerAccess;
 import dev.tatutoriku.flashbackpov.track.Track;
+import dev.tatutoriku.flashbackpov.track.HudTrack;
 import dev.tatutoriku.flashbackpov.track.Motion;
 import dev.tatutoriku.flashbackpov.track.CursorShape;
 import dev.tatutoriku.flashbackpov.track.RecordingRanges;
@@ -24,6 +25,9 @@ import java.util.UUID;
 final class Playback {
     final ReplayServer server;
     private Track.Reader reader;
+    private HudTrack.Reader commands;
+    private dev.tatutoriku.flashbackpov.track.ScreenSizes screens;
+    private final HudCommands hud = new HudCommands();
     private Path root;
     private Motion.Reader motion;
     private final java.util.List<PovExtension.Source> clips = new java.util.ArrayList<>();
@@ -69,6 +73,10 @@ final class Playback {
         root = path;
         ranges = intervals;
         reader = new Track.Reader(root);
+        commands = new HudTrack.Reader(root);
+        screens = null;
+        try { screens = dev.tatutoriku.flashbackpov.track.ScreenSizes.load(root); }
+        catch (IOException e) { FlashbackPov.LOG.warn("Invalid recorded screen dimensions", e); }
         motion = new Motion.Reader(root);
         uploaded = opacityRevision = cursorId = -1;
         width = height = 0;
@@ -107,6 +115,10 @@ final class Playback {
         return FlashbackPov.settings.camera && frame != null ? frame.view() : null;
     }
 
+    Motion.Effects effects() {
+        return active && frame != null ? frame.effects() : null;
+    }
+
     Motion.Outline outline() {
         return active && frame != null ? frame.outline() : null;
     }
@@ -119,11 +131,45 @@ final class Playback {
     boolean draw(Minecraft mc, GuiGraphics graphics) {
         if (!active || failed || reader==null || mc.options.hideGui) return false;
         try {
+            if (commands != null) {
+                try {
+                    var snapshot = commands.at(time);
+                    if (snapshot != null) {
+                        var atlas = snapshot.atlas();
+                        // Missing or incomplete atlas data must never replace the rest of the HUD.
+                        int patches = -1;
+                        if (atlas != null && reader.seek(time) && reader.hasData()
+                                && reader.width() % atlas.width() == 0
+                                && (long)reader.width()*atlas.height() == (long)reader.height()*atlas.width()) {
+                            if (uploaded != reader.revision()) upload();
+                            patches = texture;
+                        }
+                        var win = mc.getWindow();
+                        var size = screens == null ? null : screens.at(time);
+                        var area = UiRect.fit(size == null ? snapshot.width() : size.width(),
+                                size == null ? snapshot.height() : size.height(),
+                                (float)win.getWidth() / (float)win.getGuiScale(), (float)win.getHeight() / (float)win.getGuiScale());
+                        if (snapshot.crosshair() != null) drawCrosshair(graphics, area, snapshot.crosshair());
+                        hud.draw(snapshot, graphics, size == null ? area : area.commands(
+                                size.width(), size.height(), snapshot.width(), snapshot.height()), patches);
+                        if (FlashbackPov.settings.cursor && frame != null && frame.pointer() != null) {
+                            graphics.flush();
+                            drawPointer(graphics, frame.pointer(), area);
+                        }
+                        return true;
+                    }
+                } catch (IOException | RuntimeException ex) {
+                    commands = null;
+                    FlashbackPov.LOG.warn("Ignoring invalid HUD commands", ex);
+                }
+            }
             if (!reader.seek(time) || !reader.hasData()) return false;
             if (uploaded != reader.revision()) upload();
             graphics.flush();
             var window = mc.getWindow();
-            UiRect rect = UiRect.fit(width, height, (float)(window.getWidth() / window.getGuiScale()),
+            var recorded = screens == null ? null : screens.at(time);
+            UiRect rect = UiRect.fit(recorded == null ? width : recorded.width(),
+                    recorded == null ? height : recorded.height(), (float)(window.getWidth() / window.getGuiScale()),
                     (float)(window.getHeight() / window.getGuiScale()));
             // Menus record only the UI. The replay's own world shows through, blurred as it was live.
             if (reader.blur() > 0) UiBlit.blurWorld(reader.blur());

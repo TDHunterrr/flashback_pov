@@ -71,6 +71,29 @@ final class UiBlit {
         RenderSystem.enableDepthTest();
     }
 
+    static void patch(int texture, org.joml.Matrix4f pose, int x, int y,
+                      dev.tatutoriku.flashbackpov.track.HudTrack.Region r) {
+        float u = (float)r.u()/r.width(), v = 1f-(float)r.v()/r.height();
+        float u2 = u+16f/r.width(), v2 = v-16f/r.height();
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        try {
+            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShader(GameRenderer::getPositionTexShader);
+            var quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+            quad.addVertex(pose,x,y,0).setUv(u,v);
+            quad.addVertex(pose,x,y+16,0).setUv(u,v2);
+            quad.addVertex(pose,x+16,y+16,0).setUv(u2,v2);
+            quad.addVertex(pose,x+16,y,0).setUv(u2,v);
+            BufferUploader.drawWithShader(quad.buildOrThrow());
+        } finally {
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            RenderSystem.enableDepthTest();
+        }
+    }
+
     private static void shade(BufferBuilder quad, float x, float y, float right, float bottom, float v) {
         quad.addVertex(x, y, 0).setUv(0, v);
         quad.addVertex(x, bottom, 0).setUv(0, v);
