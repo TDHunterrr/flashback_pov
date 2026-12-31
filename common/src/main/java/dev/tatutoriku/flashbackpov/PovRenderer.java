@@ -90,6 +90,16 @@ public final class PovRenderer {
     public static void resumeWorld() { renderingWorld = true; }
     public static void endWorld() { renderingWorld = false; }
 
+    public static Motion.Effects effects() {
+        return firstPerson() && playback != null ? playback.effects() : null;
+    }
+
+    public static boolean burning(boolean vanilla) {
+        var effects = effects();
+        if (effects != null) return effects.fire();
+        return firstPerson() && target != null ? !target.isSpectator() && target.isOnFire() : vanilla;
+    }
+
     public static boolean firstPerson() { return renderingWorld && (target != null || view != null); }
 
     // Minecraft.pick runs between update and extraction, while the editor camera is restored.
